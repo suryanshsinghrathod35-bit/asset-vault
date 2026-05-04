@@ -9,11 +9,13 @@ if (!rawUrl || !supabaseAnonKey) {
   );
 }
 
-// Strip any trailing slashes — Supabase appends paths like /auth/v1/signup
-// and a trailing slash causes "invalid path" errors.
-const supabaseUrl = rawUrl.replace(/\/+$/, "").trim();
+// Extract only the origin (https://xxxx.supabase.co) — the secret may have
+// been set to a full REST/auth URL like https://xxxx.supabase.co/rest/v1
+// which would make every constructed path invalid.
+const supabaseUrl = new URL(rawUrl.trim()).origin;
+const anonKey = supabaseAnonKey.trim();
 
-export const supabase = createClient(supabaseUrl, supabaseAnonKey.trim());
+export const supabase = createClient(supabaseUrl, anonKey);
 
 export type AssetCategory = "vehicle" | "electronics" | "jewellery" | "land";
 
