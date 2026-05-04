@@ -1,15 +1,19 @@
 import { createClient } from "@supabase/supabase-js";
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+const rawUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
+const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
 
-if (!supabaseUrl || !supabaseAnonKey) {
+if (!rawUrl || !supabaseAnonKey) {
   throw new Error(
     "VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY environment variables are required."
   );
 }
 
-export const supabase = createClient(supabaseUrl, supabaseAnonKey);
+// Strip any trailing slashes — Supabase appends paths like /auth/v1/signup
+// and a trailing slash causes "invalid path" errors.
+const supabaseUrl = rawUrl.replace(/\/+$/, "").trim();
+
+export const supabase = createClient(supabaseUrl, supabaseAnonKey.trim());
 
 export type AssetCategory = "vehicle" | "electronics" | "jewellery" | "land";
 
