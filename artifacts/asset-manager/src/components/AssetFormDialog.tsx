@@ -196,7 +196,23 @@ export default function AssetFormDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
+      {/*
+        Mobile (<768px): full-screen sheet — override Radix centering via !important utilities.
+        Tablet/Desktop (≥768px): centred modal, max-w-md, scrollable.
+      */}
+      <DialogContent
+        className={[
+          // ── Mobile full-screen ──
+          "max-md:!fixed max-md:!inset-0 max-md:!left-0 max-md:!top-0",
+          "max-md:!translate-x-0 max-md:!translate-y-0",
+          "max-md:!w-full max-md:!max-w-none",
+          "max-md:!h-dvh max-md:!max-h-none",
+          "max-md:!rounded-none max-md:!border-0",
+          "max-md:overflow-y-auto",
+          // ── Tablet / Desktop centred modal ──
+          "md:max-w-md md:max-h-[90vh] md:overflow-y-auto",
+        ].join(" ")}
+      >
         <DialogHeader>
           <DialogTitle>{asset ? "Edit Asset" : "Add New Asset"}</DialogTitle>
         </DialogHeader>
@@ -209,6 +225,7 @@ export default function AssetFormDialog({
               value={form.name}
               onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
               required
+              className="h-11"
               data-testid="input-asset-name"
             />
           </div>
@@ -219,7 +236,7 @@ export default function AssetFormDialog({
               value={form.category}
               onValueChange={(v) => setForm((f) => ({ ...f, category: v as AssetCategory }))}
             >
-              <SelectTrigger id="asset-category" data-testid="select-category">
+              <SelectTrigger id="asset-category" className="h-11" data-testid="select-category">
                 <SelectValue placeholder="Select category" />
               </SelectTrigger>
               <SelectContent>
@@ -246,7 +263,7 @@ export default function AssetFormDialog({
 
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label htmlFor="estimated-value">Estimated Value (₹) *</Label>
+              <Label htmlFor="estimated-value">Est. Value (₹) *</Label>
               <Input
                 id="estimated-value"
                 type="number"
@@ -256,11 +273,12 @@ export default function AssetFormDialog({
                 value={form.estimated_value || ""}
                 onChange={(e) => setForm((f) => ({ ...f, estimated_value: parseFloat(e.target.value) || 0 }))}
                 required
+                className="h-11"
                 data-testid="input-estimated-value"
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="purchase-price">Purchase Price (₹)</Label>
+              <Label htmlFor="purchase-price">Buy Price (₹)</Label>
               <Input
                 id="purchase-price"
                 type="number"
@@ -274,6 +292,7 @@ export default function AssetFormDialog({
                     purchase_price: e.target.value ? parseFloat(e.target.value) : undefined,
                   }))
                 }
+                className="h-11"
                 data-testid="input-purchase-price"
               />
             </div>
@@ -287,6 +306,7 @@ export default function AssetFormDialog({
                 type="date"
                 value={form.purchase_date ?? ""}
                 onChange={(e) => setForm((f) => ({ ...f, purchase_date: e.target.value }))}
+                className="h-11"
                 data-testid="input-purchase-date"
               />
             </div>
@@ -297,6 +317,7 @@ export default function AssetFormDialog({
                 placeholder="City, State"
                 value={form.location ?? ""}
                 onChange={(e) => setForm((f) => ({ ...f, location: e.target.value }))}
+                className="h-11"
                 data-testid="input-location"
               />
             </div>
@@ -334,7 +355,7 @@ export default function AssetFormDialog({
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="w-full flex items-center justify-center gap-2 rounded-lg border border-dashed border-border bg-muted/30 px-4 py-3 text-sm text-muted-foreground hover:bg-muted/60 hover:text-foreground transition-colors"
+                className="w-full flex items-center justify-center gap-2 rounded-lg border border-dashed border-border bg-muted/30 px-4 py-3 text-sm text-muted-foreground hover:bg-muted/60 hover:text-foreground transition-colors min-h-[44px]"
               >
                 <Paperclip className="w-4 h-4" />
                 {existingBillUrl ? "Replace bill (image or PDF)" : "Attach bill (image or PDF)"}
@@ -351,11 +372,21 @@ export default function AssetFormDialog({
             <p className="text-xs text-muted-foreground">Accepted: JPG, PNG, PDF (max 10 MB)</p>
           </div>
 
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+          <DialogFooter className="gap-2 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onOpenChange(false)}
+              className="min-h-[44px]"
+            >
               Cancel
             </Button>
-            <Button type="submit" disabled={loading} data-testid="button-save-asset">
+            <Button
+              type="submit"
+              disabled={loading}
+              className="min-h-[44px]"
+              data-testid="button-save-asset"
+            >
               {loading ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
               {asset ? "Save Changes" : "Add Asset"}
             </Button>

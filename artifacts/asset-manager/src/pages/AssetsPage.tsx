@@ -110,58 +110,70 @@ export default function AssetsPage() {
   const totalFiltered = filtered.reduce((sum, a) => sum + a.estimated_value, 0);
 
   return (
-    <div className="p-6 max-w-5xl mx-auto space-y-5">
-      <div className="flex items-center justify-between">
+    <div className="p-4 md:p-6 max-w-5xl mx-auto space-y-4 md:space-y-5">
+      {/* Header */}
+      <div className="flex items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Assets</h1>
-          <p className="text-sm text-muted-foreground mt-0.5">
-            {loading ? "Loading..." : `${filtered.length} asset${filtered.length !== 1 ? "s" : ""} · ${formatCurrency(totalFiltered)} total`}
+          <h1 className="text-xl md:text-2xl font-bold text-foreground">Assets</h1>
+          <p className="text-sm text-muted-foreground mt-0.5 truncate">
+            {loading
+              ? "Loading..."
+              : `${filtered.length} asset${filtered.length !== 1 ? "s" : ""} · ${formatCurrency(totalFiltered)}`}
           </p>
         </div>
-        <Button onClick={() => setAddOpen(true)} data-testid="button-add-asset">
+        <Button
+          onClick={() => setAddOpen(true)}
+          className="shrink-0 min-h-[44px]"
+          data-testid="button-add-asset"
+        >
           <Plus className="w-4 h-4 mr-2" />
-          Add Asset
+          <span className="hidden sm:inline">Add Asset</span>
+          <span className="sm:hidden">Add</span>
         </Button>
       </div>
 
-      {/* Filters */}
-      <div className="flex items-center gap-2 flex-wrap">
-        {FILTERS.map((f) => (
-          <button
-            key={f.value}
-            onClick={() => setActiveFilter(f.value)}
-            className={cn(
-              "px-3 py-1.5 rounded-full text-sm font-medium transition-colors",
-              activeFilter === f.value
-                ? "bg-primary text-primary-foreground"
-                : "bg-secondary text-secondary-foreground hover:bg-secondary/80"
-            )}
-            data-testid={`filter-${f.value}`}
-          >
-            {f.label}
-          </button>
-        ))}
-        <div className="flex-1 min-w-[160px] relative ml-auto max-w-xs">
+      {/* Filters + search */}
+      <div className="space-y-2 md:space-y-0 md:flex md:items-center md:gap-2 md:flex-wrap">
+        {/* Filter pills — horizontal scroll on mobile */}
+        <div className="flex items-center gap-2 overflow-x-auto pb-1 md:pb-0 no-scrollbar">
+          {FILTERS.map((f) => (
+            <button
+              key={f.value}
+              onClick={() => setActiveFilter(f.value)}
+              className={cn(
+                "px-3 py-2 rounded-full text-sm font-medium transition-colors whitespace-nowrap min-h-[36px]",
+                activeFilter === f.value
+                  ? "bg-primary text-primary-foreground"
+                  : "bg-secondary text-secondary-foreground hover:bg-secondary/80"
+              )}
+              data-testid={`filter-${f.value}`}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+        {/* Search */}
+        <div className="relative md:ml-auto md:max-w-xs w-full">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
           <Input
             type="search"
             placeholder="Search assets..."
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            className="pl-9 h-9"
+            className="pl-9 h-10 w-full"
             data-testid="input-search"
           />
         </div>
       </div>
 
-      {/* Assets grid */}
+      {/* Assets grid — 1 col mobile, 2 sm/tablet, 3 desktop */}
       {loading ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 md:gap-4">
           {[1, 2, 3, 4, 5, 6].map((i) => (
             <Card key={i}>
               <CardContent className="pt-4 pb-4 space-y-3">
                 <div className="flex items-center gap-3">
-                  <Skeleton className="w-9 h-9 rounded-lg" />
+                  <Skeleton className="w-9 h-9 rounded-lg shrink-0" />
                   <div className="flex-1 space-y-1">
                     <Skeleton className="h-4 w-32" />
                     <Skeleton className="h-3 w-20" />
@@ -180,13 +192,13 @@ export default function AssetsPage() {
             {query ? "Try a different search term" : "Add your first asset to get started"}
           </p>
           {!query && (
-            <Button className="mt-4" onClick={() => setAddOpen(true)} data-testid="button-add-first">
+            <Button className="mt-4 min-h-[44px]" onClick={() => setAddOpen(true)} data-testid="button-add-first">
               <Plus className="w-4 h-4 mr-1" /> Add Asset
             </Button>
           )}
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 md:gap-4">
           {filtered.map((asset) => {
             const { icon: Icon, color, bg, label } = CATEGORY_CONFIG[asset.category];
             const gain =
@@ -195,22 +207,27 @@ export default function AssetsPage() {
                 : null;
             const billUrl = (asset.metadata as Record<string, unknown>)?.bill_url as string | undefined;
             return (
-              <Card key={asset.id} className="hover:shadow-md transition-shadow" data-testid={`card-asset-${asset.id}`}>
+              <Card
+                key={asset.id}
+                className="hover:shadow-md transition-shadow"
+                data-testid={`card-asset-${asset.id}`}
+              >
                 <CardContent className="pt-4 pb-4">
                   <div className="flex items-start justify-between mb-3">
-                    <div className="flex items-center gap-2.5">
+                    <div className="flex items-center gap-2.5 min-w-0">
                       <div className={`w-9 h-9 rounded-lg ${bg} flex items-center justify-center shrink-0`}>
                         <Icon className={`w-4 h-4 ${color}`} />
                       </div>
                       <div className="min-w-0">
-                        <p className="text-sm font-semibold text-foreground truncate max-w-[140px]">{asset.name}</p>
+                        <p className="text-sm font-semibold text-foreground truncate">{asset.name}</p>
                         <Badge variant="secondary" className="text-xs capitalize mt-0.5">{label}</Badge>
                       </div>
                     </div>
-                    <div className="flex gap-1 shrink-0">
+                    {/* Action buttons — always visible, 44px touch targets on mobile */}
+                    <div className="flex gap-0.5 shrink-0 ml-1">
                       <button
                         onClick={() => setEstimateAsset(asset)}
-                        className="p-1.5 rounded-md hover:bg-primary/10 text-muted-foreground hover:text-primary transition-colors"
+                        className="p-2 rounded-md hover:bg-primary/10 text-muted-foreground hover:text-primary transition-colors min-w-[36px] min-h-[36px] flex items-center justify-center"
                         data-testid={`button-estimate-${asset.id}`}
                         title="AI Market Estimate"
                       >
@@ -218,7 +235,7 @@ export default function AssetsPage() {
                       </button>
                       <button
                         onClick={() => setEditAsset(asset)}
-                        className="p-1.5 rounded-md hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
+                        className="p-2 rounded-md hover:bg-muted text-muted-foreground hover:text-foreground transition-colors min-w-[36px] min-h-[36px] flex items-center justify-center"
                         data-testid={`button-edit-${asset.id}`}
                         title="Edit asset"
                       >
@@ -226,7 +243,7 @@ export default function AssetsPage() {
                       </button>
                       <button
                         onClick={() => setDeleteAsset(asset)}
-                        className="p-1.5 rounded-md hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors"
+                        className="p-2 rounded-md hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors min-w-[36px] min-h-[36px] flex items-center justify-center"
                         data-testid={`button-delete-${asset.id}`}
                         title="Delete asset"
                       >
@@ -239,7 +256,7 @@ export default function AssetsPage() {
                     <p className="text-xs text-muted-foreground mb-3 line-clamp-2">{asset.description}</p>
                   )}
 
-                  <div className="border-t border-border pt-3 space-y-2">
+                  <div className="border-t border-border pt-3 space-y-1.5">
                     <div className="flex items-center justify-between">
                       <span className="text-xs text-muted-foreground">Est. Value</span>
                       <span className="text-sm font-bold text-foreground">{formatCurrency(asset.estimated_value)}</span>
@@ -261,16 +278,16 @@ export default function AssetsPage() {
                   </div>
 
                   {(asset.location || asset.purchase_date || billUrl) && (
-                    <div className="mt-2 flex flex-wrap gap-2">
+                    <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
                       {asset.location && (
                         <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                          <MapPinned className="w-3 h-3" />
-                          {asset.location}
+                          <MapPinned className="w-3 h-3 shrink-0" />
+                          <span className="truncate max-w-[100px]">{asset.location}</span>
                         </div>
                       )}
                       {asset.purchase_date && (
                         <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                          <CalendarDays className="w-3 h-3" />
+                          <CalendarDays className="w-3 h-3 shrink-0" />
                           {formatDate(asset.purchase_date)}
                         </div>
                       )}
@@ -282,7 +299,7 @@ export default function AssetsPage() {
                           className="flex items-center gap-1 text-xs text-primary hover:underline"
                           onClick={(e) => e.stopPropagation()}
                         >
-                          <FileText className="w-3 h-3" />
+                          <FileText className="w-3 h-3 shrink-0" />
                           Bill
                         </a>
                       )}
@@ -322,11 +339,11 @@ export default function AssetsPage() {
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel className="min-h-[44px]">Cancel</AlertDialogCancel>
             <AlertDialogAction
               onClick={handleDelete}
               disabled={deleting}
-              className="bg-destructive hover:bg-destructive/90 text-destructive-foreground"
+              className="bg-destructive hover:bg-destructive/90 text-destructive-foreground min-h-[44px]"
               data-testid="button-confirm-delete"
             >
               Delete

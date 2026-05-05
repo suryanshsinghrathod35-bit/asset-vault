@@ -70,22 +70,28 @@ export default function DashboardPage() {
   const recentAssets = assets.slice(0, 5);
 
   return (
-    <div className="p-6 max-w-5xl mx-auto space-y-6">
-      <div className="flex items-center justify-between">
+    <div className="p-4 md:p-6 max-w-5xl mx-auto space-y-4 md:space-y-6">
+      {/* Page header */}
+      <div className="flex items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Dashboard</h1>
+          <h1 className="text-xl md:text-2xl font-bold text-foreground">Dashboard</h1>
           <p className="text-sm text-muted-foreground mt-0.5">
             Welcome back, {getDisplayName(user)}
           </p>
         </div>
-        <Button onClick={() => setAddOpen(true)} data-testid="button-add-asset">
+        <Button
+          onClick={() => setAddOpen(true)}
+          className="shrink-0 min-h-[44px]"
+          data-testid="button-add-asset"
+        >
           <Plus className="w-4 h-4 mr-2" />
-          Add Asset
+          <span className="hidden sm:inline">Add Asset</span>
+          <span className="sm:hidden">Add</span>
         </Button>
       </div>
 
-      {/* Summary cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+      {/* Summary cards — 1 col on mobile, 2 on sm, 3 on lg */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 md:gap-4">
         <Card>
           <CardContent className="pt-5">
             <div className="flex items-center justify-between">
@@ -94,12 +100,12 @@ export default function DashboardPage() {
                 {loading ? (
                   <Skeleton className="h-8 w-32 mt-1" />
                 ) : (
-                  <p className="text-2xl font-bold text-foreground mt-0.5" data-testid="text-total-value">
+                  <p className="text-2xl font-bold text-foreground mt-0.5 break-all" data-testid="text-total-value">
                     {formatCurrency(totalValue)}
                   </p>
                 )}
               </div>
-              <div className="flex items-center justify-center w-10 h-10 rounded-full bg-primary/10">
+              <div className="flex items-center justify-center w-10 h-10 rounded-full bg-primary/10 shrink-0">
                 <TrendingUp className="w-5 h-5 text-primary" />
               </div>
             </div>
@@ -119,7 +125,7 @@ export default function DashboardPage() {
                   </p>
                 )}
               </div>
-              <div className="flex items-center justify-center w-10 h-10 rounded-full bg-primary/10">
+              <div className="flex items-center justify-center w-10 h-10 rounded-full bg-primary/10 shrink-0">
                 <Package className="w-5 h-5 text-primary" />
               </div>
             </div>
@@ -163,9 +169,9 @@ export default function DashboardPage() {
         </CardHeader>
         <CardContent>
           {loading ? (
-            <div className="flex items-center gap-6">
+            <div className="flex flex-col sm:flex-row items-center gap-6">
               <Skeleton className="w-[160px] h-[160px] rounded-full shrink-0" />
-              <div className="flex-1 space-y-3">
+              <div className="flex-1 w-full space-y-3">
                 {[1, 2, 3].map((i) => <Skeleton key={i} className="h-4 w-full" />)}
               </div>
             </div>
@@ -175,14 +181,14 @@ export default function DashboardPage() {
         </CardContent>
       </Card>
 
-      {/* Category breakdown */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* Category cards — 2 cols always, 4 on lg */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
         {byCategory.map((c) => {
           const { label, icon: Icon, color, bg } = CATEGORY_CONFIG[c.category];
           return (
             <Card
               key={c.category}
-              className="cursor-pointer hover:shadow-md transition-shadow"
+              className="cursor-pointer hover:shadow-md transition-shadow active:scale-[0.98]"
               onClick={() => setLocation(`/assets?category=${c.category}`)}
               data-testid={`card-category-${c.category}`}
             >
@@ -196,7 +202,7 @@ export default function DashboardPage() {
                 ) : (
                   <>
                     <p className="text-xs text-muted-foreground mt-0.5">{c.count} item{c.count !== 1 ? "s" : ""}</p>
-                    <p className="text-sm font-semibold text-foreground mt-1">{formatCurrency(c.value)}</p>
+                    <p className="text-sm font-semibold text-foreground mt-1 break-all">{formatCurrency(c.value)}</p>
                   </>
                 )}
               </CardContent>
@@ -214,6 +220,7 @@ export default function DashboardPage() {
               variant="ghost"
               size="sm"
               onClick={() => setLocation("/assets")}
+              className="min-h-[44px]"
               data-testid="link-view-all"
             >
               View all <ArrowUpRight className="w-3.5 h-3.5 ml-1" />
@@ -225,12 +232,12 @@ export default function DashboardPage() {
             <div className="space-y-3">
               {[1, 2, 3].map((i) => (
                 <div key={i} className="flex items-center gap-3">
-                  <Skeleton className="w-9 h-9 rounded-lg" />
+                  <Skeleton className="w-9 h-9 rounded-lg shrink-0" />
                   <div className="flex-1 space-y-1">
                     <Skeleton className="h-4 w-40" />
                     <Skeleton className="h-3 w-24" />
                   </div>
-                  <Skeleton className="h-4 w-20" />
+                  <Skeleton className="h-4 w-20 shrink-0" />
                 </div>
               ))}
             </div>
@@ -238,7 +245,7 @@ export default function DashboardPage() {
             <div className="text-center py-8">
               <Package className="w-10 h-10 text-muted-foreground/40 mx-auto mb-2" />
               <p className="text-sm text-muted-foreground">No assets yet. Add your first one!</p>
-              <Button className="mt-3" size="sm" onClick={() => setAddOpen(true)}>
+              <Button className="mt-3 min-h-[44px]" size="sm" onClick={() => setAddOpen(true)}>
                 <Plus className="w-4 h-4 mr-1" /> Add Asset
               </Button>
             </div>
@@ -259,7 +266,7 @@ export default function DashboardPage() {
                       <p className="text-sm font-medium text-foreground truncate">{asset.name}</p>
                       <p className="text-xs text-muted-foreground">{formatDate(asset.created_at)}</p>
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex items-center gap-1 shrink-0">
                       <div className="text-right">
                         <p className="text-sm font-semibold text-foreground">{formatCurrency(asset.estimated_value)}</p>
                         <Badge variant="secondary" className="text-xs capitalize">{asset.category}</Badge>
@@ -267,7 +274,7 @@ export default function DashboardPage() {
                       <Button
                         variant="ghost"
                         size="icon"
-                        className="h-7 w-7 text-muted-foreground hover:text-primary"
+                        className="h-9 w-9 text-muted-foreground hover:text-primary"
                         onClick={() => setEstimateAsset(asset)}
                         title="Get AI estimate"
                       >
