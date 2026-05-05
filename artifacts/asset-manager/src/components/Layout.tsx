@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/contexts/AuthContext";
-import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
   DropdownMenu,
@@ -33,6 +32,24 @@ const navItems = [
   { href: "/assets?category=jewellery", label: "Jewellery", icon: Gem },
   { href: "/assets?category=land", label: "Land", icon: MapPin },
 ];
+
+function getDisplayName(user: { email?: string | null; user_metadata?: Record<string, unknown> } | null): string {
+  if (!user) return "";
+  const meta = user.user_metadata as Record<string, unknown> | undefined;
+  if (meta?.full_name && String(meta.full_name).trim()) return String(meta.full_name).trim();
+  return user.email?.split("@")[0] ?? "";
+}
+
+function getInitials(user: { email?: string | null; user_metadata?: Record<string, unknown> } | null): string {
+  if (!user) return "U";
+  const meta = user.user_metadata as Record<string, unknown> | undefined;
+  if (meta?.full_name && String(meta.full_name).trim()) {
+    const parts = String(meta.full_name).trim().split(" ").filter(Boolean);
+    if (parts.length >= 2) return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+    return parts[0].slice(0, 2).toUpperCase();
+  }
+  return user.email?.slice(0, 2).toUpperCase() ?? "U";
+}
 
 function NavItem({ item, onClick }: { item: typeof navItems[0]; onClick?: () => void }) {
   const [location] = useLocation();
@@ -67,7 +84,8 @@ function NavItem({ item, onClick }: { item: typeof navItems[0]; onClick?: () => 
 
 function Sidebar({ onClose }: { onClose?: () => void }) {
   const { user, signOut } = useAuth();
-  const initials = user?.email?.slice(0, 2).toUpperCase() ?? "U";
+  const displayName = getDisplayName(user);
+  const initials = getInitials(user);
 
   return (
     <div className="flex flex-col h-full bg-sidebar text-sidebar-foreground">
@@ -104,7 +122,10 @@ function Sidebar({ onClose }: { onClose?: () => void }) {
                 </AvatarFallback>
               </Avatar>
               <div className="flex-1 text-left min-w-0">
-                <p className="text-xs font-medium text-sidebar-foreground truncate">{user?.email}</p>
+                {displayName && (
+                  <p className="text-xs font-semibold text-sidebar-foreground truncate">{displayName}</p>
+                )}
+                <p className="text-xs text-sidebar-foreground/60 truncate">{user?.email}</p>
               </div>
             </button>
           </DropdownMenuTrigger>

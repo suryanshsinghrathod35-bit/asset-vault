@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { supabase } from "@/lib/supabase";
 import type { Asset, InsertAsset, AssetCategory } from "@/lib/supabase";
 import { useAuth } from "@/contexts/AuthContext";
@@ -21,7 +21,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Loader2 } from "lucide-react";
+import { Loader2, Paperclip, X, FileText, Image } from "lucide-react";
 
 interface AssetFormDialogProps {
   open: boolean;
@@ -38,6 +38,30 @@ const CATEGORIES: { value: AssetCategory; label: string }[] = [
   { value: "land", label: "Land" },
 ];
 
+function FilePreview({ file, onRemove }: { file: File; onRemove: () => void }) {
+  const isImage = file.type.startsWith("image/");
+  return (
+    <div className="flex items-center gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs">
+      {isImage ? (
+        <Image className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+      ) : (
+        <FileText className="w-3.5 h-3.5 text-red-500 shrink-0" />
+      )}
+      <span className="flex-1 min-w-0 truncate text-foreground">{file.name}</span>
+      <span className="text-muted-foreground shrink-0">
+        {(file.size / 1024).toFixed(0)} KB
+      </span>
+      <button
+        type="button"
+        onClick={onRemove}
+        className="shrink-0 text-muted-foreground hover:text-destructive transition-colors"
+      >
+        <X className="w-3.5 h-3.5" />
+      </button>
+    </div>
+  );
+}
+
 export default function AssetFormDialog({
   open,
   onOpenChange,
@@ -48,6 +72,9 @@ export default function AssetFormDialog({
   const { user } = useAuth();
   const { toast } = useToast();
   const [loading, setLoading] = useState(false);
+  const [billFile, setBillFile] = useState<File | null>(null);
+  const [existingBillUrl, setExistingBillUrl] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [form, setForm] = useState<InsertAsset>({
     name: "",
@@ -72,6 +99,7 @@ export default function AssetFormDialog({
         location: asset.location ?? "",
         notes: asset.notes ?? "",
       });
+      setExistingBillUrl((asset.metadata as Record<string, unknown>)?.bill_url as string | null ?? null);
     } else {
       setForm({
         name: "",
@@ -83,13 +111,34 @@ export default function AssetFormDialog({
         location: "",
         notes: "",
       });
+      setExistingBillUrl(null);
     }
+    setBillFile(null);
   }, [asset, defaultCategory, open]);
+
+  const uploadBill = async (assetId: string): Promise<string | null> => {
+    if (!billFile || !user) return null;
+    const ext = billFile.name.split(".").pop() ?? "bin";
+    const path = `${user.id}/${assetId}/bill.${ext}`;
+    const { error } = await supabase.storage
+      .from("asset-bills")
+      .upload(path, billFile, { upsert: true });
+    if (error) {
+      toast({ title: "Bill upload failed", description: error.message, variant: "destructive" });
+      return null;
+    }
+    const { data } = supabase.storage.from("asset-bills").getPublicUrl(path);
+    return data.publicUrl;
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) return;
     setLoading(true);
+
+    const metadata: Record<string, unknown> = {
+      ...(((asset?.metadata as Record<string, unknown>) ?? {})),
+    };
 
     const payload = {
       name: form.name,
@@ -100,11 +149,13 @@ export default function AssetFormDialog({
       purchase_date: form.purchase_date || null,
       location: form.location || null,
       notes: form.notes || null,
-      metadata: {},
+      metadata,
       user_id: user.id,
     };
 
     let error;
+    let savedId = asset?.id;
+
     if (asset) {
       const { error: e } = await supabase
         .from("assets")
@@ -112,18 +163,35 @@ export default function AssetFormDialog({
         .eq("id", asset.id);
       error = e;
     } else {
-      const { error: e } = await supabase.from("assets").insert(payload);
+      const { data: inserted, error: e } = await supabase
+        .from("assets")
+        .insert(payload)
+        .select("id")
+        .single();
       error = e;
+      savedId = inserted?.id;
+    }
+
+    if (error) {
+      setLoading(false);
+      toast({ title: "Error saving asset", description: error.message, variant: "destructive" });
+      return;
+    }
+
+    if (billFile && savedId) {
+      const billUrl = await uploadBill(savedId);
+      if (billUrl) {
+        await supabase
+          .from("assets")
+          .update({ metadata: { ...metadata, bill_url: billUrl } })
+          .eq("id", savedId);
+      }
     }
 
     setLoading(false);
-    if (error) {
-      toast({ title: "Error saving asset", description: error.message, variant: "destructive" });
-    } else {
-      toast({ title: asset ? "Asset updated" : "Asset added", description: `"${form.name}" has been saved.` });
-      onSaved();
-      onOpenChange(false);
-    }
+    toast({ title: asset ? "Asset updated" : "Asset added", description: `"${form.name}" has been saved.` });
+    onSaved();
+    onOpenChange(false);
   };
 
   return (
@@ -178,7 +246,7 @@ export default function AssetFormDialog({
 
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label htmlFor="estimated-value">Estimated Value *</Label>
+              <Label htmlFor="estimated-value">Estimated Value (₹) *</Label>
               <Input
                 id="estimated-value"
                 type="number"
@@ -192,7 +260,7 @@ export default function AssetFormDialog({
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="purchase-price">Purchase Price</Label>
+              <Label htmlFor="purchase-price">Purchase Price (₹)</Label>
               <Input
                 id="purchase-price"
                 type="number"
@@ -226,7 +294,7 @@ export default function AssetFormDialog({
               <Label htmlFor="location">Location</Label>
               <Input
                 id="location"
-                placeholder="City, Country"
+                placeholder="City, State"
                 value={form.location ?? ""}
                 onChange={(e) => setForm((f) => ({ ...f, location: e.target.value }))}
                 data-testid="input-location"
@@ -244,6 +312,43 @@ export default function AssetFormDialog({
               rows={2}
               data-testid="input-notes"
             />
+          </div>
+
+          {/* Bill upload */}
+          <div className="space-y-1.5">
+            <Label>Bill / Receipt</Label>
+            {existingBillUrl && !billFile && (
+              <a
+                href={existingBillUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-2 text-xs text-primary underline underline-offset-2"
+              >
+                <FileText className="w-3.5 h-3.5" />
+                View existing bill
+              </a>
+            )}
+            {billFile ? (
+              <FilePreview file={billFile} onRemove={() => setBillFile(null)} />
+            ) : (
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="w-full flex items-center justify-center gap-2 rounded-lg border border-dashed border-border bg-muted/30 px-4 py-3 text-sm text-muted-foreground hover:bg-muted/60 hover:text-foreground transition-colors"
+              >
+                <Paperclip className="w-4 h-4" />
+                {existingBillUrl ? "Replace bill (image or PDF)" : "Attach bill (image or PDF)"}
+              </button>
+            )}
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*,application/pdf"
+              className="hidden"
+              onChange={(e) => setBillFile(e.target.files?.[0] ?? null)}
+              data-testid="input-bill"
+            />
+            <p className="text-xs text-muted-foreground">Accepted: JPG, PNG, PDF (max 10 MB)</p>
           </div>
 
           <DialogFooter>

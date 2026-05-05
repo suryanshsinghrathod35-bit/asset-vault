@@ -8,7 +8,9 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import AssetFormDialog from "@/components/AssetFormDialog";
-import { Car, Laptop, Gem, MapPin, TrendingUp, Plus, Package, ArrowUpRight } from "lucide-react";
+import MarketEstimateDialog from "@/components/MarketEstimateDialog";
+import PortfolioChart from "@/components/PortfolioChart";
+import { Car, Laptop, Gem, MapPin, TrendingUp, Plus, Package, ArrowUpRight, Sparkles } from "lucide-react";
 
 const CATEGORY_CONFIG = {
   vehicle: { label: "Vehicles", icon: Car, color: "text-blue-500", bg: "bg-blue-50 dark:bg-blue-950/30" },
@@ -18,11 +20,18 @@ const CATEGORY_CONFIG = {
 } as const;
 
 function formatCurrency(value: number) {
-  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(value);
+  return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(value);
 }
 
 function formatDate(dateStr: string) {
-  return new Date(dateStr).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  return new Date(dateStr).toLocaleDateString("en-IN", { month: "short", day: "numeric", year: "numeric" });
+}
+
+function getDisplayName(user: { email?: string | null; user_metadata?: Record<string, unknown> } | null): string {
+  if (!user) return "there";
+  const meta = user.user_metadata as Record<string, unknown> | undefined;
+  if (meta?.full_name && String(meta.full_name).trim()) return String(meta.full_name).trim().split(" ")[0];
+  return user.email?.split("@")[0] ?? "there";
 }
 
 export default function DashboardPage() {
@@ -31,6 +40,7 @@ export default function DashboardPage() {
   const [assets, setAssets] = useState<Asset[]>([]);
   const [loading, setLoading] = useState(true);
   const [addOpen, setAddOpen] = useState(false);
+  const [estimateAsset, setEstimateAsset] = useState<Asset | null>(null);
 
   const fetchAssets = async () => {
     if (!user) return;
@@ -65,7 +75,7 @@ export default function DashboardPage() {
         <div>
           <h1 className="text-2xl font-bold text-foreground">Dashboard</h1>
           <p className="text-sm text-muted-foreground mt-0.5">
-            Welcome back, {user?.email?.split("@")[0]}
+            Welcome back, {getDisplayName(user)}
           </p>
         </div>
         <Button onClick={() => setAddOpen(true)} data-testid="button-add-asset">
@@ -145,6 +155,25 @@ export default function DashboardPage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Portfolio breakdown chart */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base">Portfolio Breakdown</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {loading ? (
+            <div className="flex items-center gap-6">
+              <Skeleton className="w-[160px] h-[160px] rounded-full shrink-0" />
+              <div className="flex-1 space-y-3">
+                {[1, 2, 3].map((i) => <Skeleton key={i} className="h-4 w-full" />)}
+              </div>
+            </div>
+          ) : (
+            <PortfolioChart assets={assets} />
+          )}
+        </CardContent>
+      </Card>
 
       {/* Category breakdown */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -230,9 +259,20 @@ export default function DashboardPage() {
                       <p className="text-sm font-medium text-foreground truncate">{asset.name}</p>
                       <p className="text-xs text-muted-foreground">{formatDate(asset.created_at)}</p>
                     </div>
-                    <div className="text-right shrink-0">
-                      <p className="text-sm font-semibold text-foreground">{formatCurrency(asset.estimated_value)}</p>
-                      <Badge variant="secondary" className="text-xs capitalize">{asset.category}</Badge>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <div className="text-right">
+                        <p className="text-sm font-semibold text-foreground">{formatCurrency(asset.estimated_value)}</p>
+                        <Badge variant="secondary" className="text-xs capitalize">{asset.category}</Badge>
+                      </div>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-7 w-7 text-muted-foreground hover:text-primary"
+                        onClick={() => setEstimateAsset(asset)}
+                        title="Get AI estimate"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                      </Button>
                     </div>
                   </div>
                 );
@@ -243,6 +283,11 @@ export default function DashboardPage() {
       </Card>
 
       <AssetFormDialog open={addOpen} onOpenChange={setAddOpen} onSaved={fetchAssets} />
+      <MarketEstimateDialog
+        open={!!estimateAsset}
+        onOpenChange={(o) => { if (!o) setEstimateAsset(null); }}
+        asset={estimateAsset}
+      />
     </div>
   );
 }

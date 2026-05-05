@@ -19,7 +19,8 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import AssetFormDialog from "@/components/AssetFormDialog";
-import { Car, Laptop, Gem, MapPin, Plus, Search, Pencil, Trash2, Package, CalendarDays, MapPinned } from "lucide-react";
+import MarketEstimateDialog from "@/components/MarketEstimateDialog";
+import { Car, Laptop, Gem, MapPin, Plus, Search, Pencil, Trash2, Package, CalendarDays, MapPinned, Sparkles, FileText } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 
@@ -39,12 +40,12 @@ const FILTERS: { value: AssetCategory | "all"; label: string }[] = [
 ];
 
 function formatCurrency(value: number) {
-  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(value);
+  return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(value);
 }
 
 function formatDate(dateStr: string | null) {
   if (!dateStr) return null;
-  return new Date(dateStr).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  return new Date(dateStr).toLocaleDateString("en-IN", { month: "short", day: "numeric", year: "numeric" });
 }
 
 export default function AssetsPage() {
@@ -62,6 +63,7 @@ export default function AssetsPage() {
   const [editAsset, setEditAsset] = useState<Asset | null>(null);
   const [deleteAsset, setDeleteAsset] = useState<Asset | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [estimateAsset, setEstimateAsset] = useState<Asset | null>(null);
 
   useEffect(() => {
     if (urlCategory) setActiveFilter(urlCategory);
@@ -191,8 +193,9 @@ export default function AssetsPage() {
               asset.purchase_price != null
                 ? ((asset.estimated_value - asset.purchase_price) / asset.purchase_price) * 100
                 : null;
+            const billUrl = (asset.metadata as Record<string, unknown>)?.bill_url as string | undefined;
             return (
-              <Card key={asset.id} className="group hover:shadow-md transition-shadow" data-testid={`card-asset-${asset.id}`}>
+              <Card key={asset.id} className="hover:shadow-md transition-shadow" data-testid={`card-asset-${asset.id}`}>
                 <CardContent className="pt-4 pb-4">
                   <div className="flex items-start justify-between mb-3">
                     <div className="flex items-center gap-2.5">
@@ -204,11 +207,20 @@ export default function AssetsPage() {
                         <Badge variant="secondary" className="text-xs capitalize mt-0.5">{label}</Badge>
                       </div>
                     </div>
-                    <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                    <div className="flex gap-1 shrink-0">
+                      <button
+                        onClick={() => setEstimateAsset(asset)}
+                        className="p-1.5 rounded-md hover:bg-primary/10 text-muted-foreground hover:text-primary transition-colors"
+                        data-testid={`button-estimate-${asset.id}`}
+                        title="AI Market Estimate"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                      </button>
                       <button
                         onClick={() => setEditAsset(asset)}
                         className="p-1.5 rounded-md hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
                         data-testid={`button-edit-${asset.id}`}
+                        title="Edit asset"
                       >
                         <Pencil className="w-3.5 h-3.5" />
                       </button>
@@ -216,6 +228,7 @@ export default function AssetsPage() {
                         onClick={() => setDeleteAsset(asset)}
                         className="p-1.5 rounded-md hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors"
                         data-testid={`button-delete-${asset.id}`}
+                        title="Delete asset"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -247,7 +260,7 @@ export default function AssetsPage() {
                     )}
                   </div>
 
-                  {(asset.location || asset.purchase_date) && (
+                  {(asset.location || asset.purchase_date || billUrl) && (
                     <div className="mt-2 flex flex-wrap gap-2">
                       {asset.location && (
                         <div className="flex items-center gap-1 text-xs text-muted-foreground">
@@ -260,6 +273,18 @@ export default function AssetsPage() {
                           <CalendarDays className="w-3 h-3" />
                           {formatDate(asset.purchase_date)}
                         </div>
+                      )}
+                      {billUrl && (
+                        <a
+                          href={billUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex items-center gap-1 text-xs text-primary hover:underline"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <FileText className="w-3 h-3" />
+                          Bill
+                        </a>
                       )}
                     </div>
                   )}
@@ -281,6 +306,11 @@ export default function AssetsPage() {
         onOpenChange={(o) => { if (!o) setEditAsset(null); }}
         asset={editAsset}
         onSaved={fetchAssets}
+      />
+      <MarketEstimateDialog
+        open={!!estimateAsset}
+        onOpenChange={(o) => { if (!o) setEstimateAsset(null); }}
+        asset={estimateAsset}
       />
 
       <AlertDialog open={!!deleteAsset} onOpenChange={(o) => { if (!o) setDeleteAsset(null); }}>

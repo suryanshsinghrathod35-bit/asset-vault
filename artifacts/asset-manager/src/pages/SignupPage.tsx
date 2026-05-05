@@ -18,6 +18,7 @@ type SignupError =
 export default function SignupPage() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
+  const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -39,11 +40,16 @@ export default function SignupPage() {
     }
 
     setLoading(true);
-    const { data, error } = await supabase.auth.signUp({ email, password });
+    const { data, error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: {
+        data: { full_name: fullName.trim() || null },
+      },
+    });
     setLoading(false);
 
     if (error) {
-      // Supabase returns this message for a confirmed, already-registered email
       const msg = error.message.toLowerCase();
       if (
         msg.includes("user already registered") ||
@@ -58,8 +64,6 @@ export default function SignupPage() {
       return;
     }
 
-    // Supabase returns a user with an empty identities array when the email
-    // is already registered but not yet confirmed (OTP/email confirmation pending)
     if (data.user && (!data.user.identities || data.user.identities.length === 0)) {
       setSignupError({ kind: "unconfirmed" });
       return;
@@ -136,7 +140,19 @@ export default function SignupPage() {
                 )}
 
                 <div className="space-y-1.5">
-                  <Label htmlFor="email">Email</Label>
+                  <Label htmlFor="full-name">Full Name</Label>
+                  <Input
+                    id="full-name"
+                    type="text"
+                    placeholder="Ravi Kumar"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    data-testid="input-full-name"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="email">Email *</Label>
                   <Input
                     id="email"
                     type="email"
@@ -148,7 +164,7 @@ export default function SignupPage() {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="password">Password</Label>
+                  <Label htmlFor="password">Password *</Label>
                   <Input
                     id="password"
                     type="password"
@@ -160,7 +176,7 @@ export default function SignupPage() {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="confirm-password">Confirm Password</Label>
+                  <Label htmlFor="confirm-password">Confirm Password *</Label>
                   <Input
                     id="confirm-password"
                     type="password"
