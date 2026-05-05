@@ -5,8 +5,15 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, TrendingUp } from "lucide-react";
+import { Loader2, TrendingUp, AlertCircle } from "lucide-react";
+
+type SignupError =
+  | { kind: "confirmed" }
+  | { kind: "unconfirmed" }
+  | { kind: "other"; message: string }
+  | null;
 
 export default function SignupPage() {
   const [, setLocation] = useLocation();
@@ -16,9 +23,12 @@ export default function SignupPage() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [done, setDone] = useState(false);
+  const [signupError, setSignupError] = useState<SignupError>(null);
 
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSignupError(null);
+
     if (password !== confirmPassword) {
       toast({ title: "Passwords don't match", variant: "destructive" });
       return;
@@ -27,14 +37,35 @@ export default function SignupPage() {
       toast({ title: "Password must be at least 6 characters", variant: "destructive" });
       return;
     }
+
     setLoading(true);
-    const { error } = await supabase.auth.signUp({ email, password });
+    const { data, error } = await supabase.auth.signUp({ email, password });
     setLoading(false);
+
     if (error) {
-      toast({ title: "Signup failed", description: error.message, variant: "destructive" });
-    } else {
-      setDone(true);
+      // Supabase returns this message for a confirmed, already-registered email
+      const msg = error.message.toLowerCase();
+      if (
+        msg.includes("user already registered") ||
+        msg.includes("already registered") ||
+        msg.includes("already exists") ||
+        error.status === 422
+      ) {
+        setSignupError({ kind: "confirmed" });
+      } else {
+        setSignupError({ kind: "other", message: error.message });
+      }
+      return;
     }
+
+    // Supabase returns a user with an empty identities array when the email
+    // is already registered but not yet confirmed (OTP/email confirmation pending)
+    if (data.user && (!data.user.identities || data.user.identities.length === 0)) {
+      setSignupError({ kind: "unconfirmed" });
+      return;
+    }
+
+    setDone(true);
   };
 
   return (
@@ -68,6 +99,42 @@ export default function SignupPage() {
               </div>
             ) : (
               <form onSubmit={handleSignup} className="space-y-4">
+                {signupError && (
+                  <Alert variant="destructive" data-testid="alert-signup-error">
+                    <AlertCircle className="h-4 w-4" />
+                    <AlertDescription>
+                      {signupError.kind === "confirmed" && (
+                        <>
+                          An account with this email already exists.{" "}
+                          <button
+                            type="button"
+                            className="underline font-medium"
+                            onClick={() => setLocation("/login")}
+                          >
+                            Sign in
+                          </button>{" "}
+                          or use{" "}
+                          <button
+                            type="button"
+                            className="underline font-medium"
+                            onClick={() => setLocation("/login?forgot=1")}
+                          >
+                            forgot password
+                          </button>{" "}
+                          if you need to reset it.
+                        </>
+                      )}
+                      {signupError.kind === "unconfirmed" && (
+                        <>
+                          This email is already registered but not yet confirmed. Please check your
+                          inbox for the confirmation link, or contact support if you need help.
+                        </>
+                      )}
+                      {signupError.kind === "other" && signupError.message}
+                    </AlertDescription>
+                  </Alert>
+                )}
+
                 <div className="space-y-1.5">
                   <Label htmlFor="email">Email</Label>
                   <Input
@@ -75,7 +142,7 @@ export default function SignupPage() {
                     type="email"
                     placeholder="you@example.com"
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e) => { setEmail(e.target.value); setSignupError(null); }}
                     required
                     data-testid="input-email"
                   />
