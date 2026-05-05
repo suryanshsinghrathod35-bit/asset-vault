@@ -21,14 +21,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
+    // Subscribe FIRST before getSession so we don't miss the initial session
+    // event that Supabase fires when it processes tokens from the URL hash
+    // (email confirmation, password recovery, etc.)
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       setSession(session);
       setLoading(false);
     });
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      setSession(session);
-    });
+    // Kick off session detection — this also triggers onAuthStateChange
+    supabase.auth.getSession();
 
     return () => subscription.unsubscribe();
   }, []);

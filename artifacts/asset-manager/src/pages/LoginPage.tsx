@@ -32,8 +32,9 @@ export default function LoginPage() {
   const handleReset = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
+    const base = import.meta.env.BASE_URL.replace(/\/$/, "");
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: window.location.origin,
+      redirectTo: `${window.location.origin}${base}/reset-password`,
     });
     setLoading(false);
     if (error) {
