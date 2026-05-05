@@ -10,6 +10,7 @@ import SignupPage from "@/pages/SignupPage";
 import DashboardPage from "@/pages/DashboardPage";
 import AssetsPage from "@/pages/AssetsPage";
 import ResetPasswordPage from "@/pages/ResetPasswordPage";
+import ProfilePage from "@/pages/ProfilePage";
 import NotFound from "@/pages/not-found";
 import { Loader2 } from "lucide-react";
 
@@ -69,6 +70,9 @@ function Router() {
       </Route>
       <Route path="/assets">
         <AuthGate><AssetsPage /></AuthGate>
+      </Route>
+      <Route path="/profile">
+        <AuthGate><ProfilePage /></AuthGate>
       </Route>
       <Route path="/reset-password" component={ResetPasswordPage} />
       <Route component={NotFound} />

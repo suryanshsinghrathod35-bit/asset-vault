@@ -24,7 +24,7 @@ create table if not exists public.assets (
 -- 2. Enable Row Level Security
 alter table public.assets enable row level security;
 
--- 3. RLS Policies
+-- 3. RLS Policies — assets
 create policy "Users can view their own assets"
   on public.assets for select
   using (auth.uid() = user_id);
@@ -56,37 +56,63 @@ create trigger assets_updated_at
 
 
 -- ============================================================
+-- PROFILES TABLE
+-- Stores extra user profile data (phone number, etc.)
+-- ============================================================
+
+create table if not exists public.profiles (
+  id uuid primary key references auth.users(id) on delete cascade,
+  phone_number text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.profiles enable row level security;
+
+create policy "Users can view own profile"
+  on public.profiles for select
+  using (auth.uid() = id);
+
+create policy "Users can insert own profile"
+  on public.profiles for insert
+  with check (auth.uid() = id);
+
+create policy "Users can update own profile"
+  on public.profiles for update
+  using (auth.uid() = id);
+
+create policy "Users can delete own profile"
+  on public.profiles for delete
+  using (auth.uid() = id);
+
+-- If the profiles table already exists without phone_number, run this instead:
+-- alter table public.profiles add column if not exists phone_number text;
+
+
+-- ============================================================
+-- DELETE OWN ACCOUNT FUNCTION
+-- Lets a logged-in user permanently delete their own auth
+-- record (and all cascaded data) via supabase.rpc('delete_own_account')
+-- ============================================================
+
+create or replace function public.delete_own_account()
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  delete from auth.users where id = auth.uid();
+end;
+$$;
+
+-- Grant execute to authenticated users
+grant execute on function public.delete_own_account() to authenticated;
+
+
+-- ============================================================
 -- STORAGE BUCKET SETUP (for bill/receipt uploads)
 -- ============================================================
--- Run this separately AFTER the table is created.
--- Go to: Dashboard → Storage → New bucket
---   Name: asset-bills
---   Public: YES  (so bill URLs are accessible without a signed URL)
---
--- Then add these storage policies via: Storage → asset-bills → Policies
-
--- Allow users to upload their own files
--- (Dashboard → Storage → Policies → New policy → "For full customization")
---
--- INSERT policy:
---   Policy name: Users can upload their own bills
---   Allowed operation: INSERT
---   Target roles: authenticated
---   USING expression: (select auth.uid()::text) = (storage.foldername(name))[1]
---
--- SELECT policy:
---   Policy name: Anyone can view bills
---   Allowed operation: SELECT
---   Target roles: public
---   USING expression: true
---
--- UPDATE / DELETE policy:
---   Policy name: Users can manage their own bills
---   Allowed operations: UPDATE, DELETE
---   Target roles: authenticated
---   USING expression: (select auth.uid()::text) = (storage.foldername(name))[1]
---
--- Quick SQL alternative — run in SQL Editor after creating the bucket:
 
 insert into storage.buckets (id, name, public)
 values ('asset-bills', 'asset-bills', true)

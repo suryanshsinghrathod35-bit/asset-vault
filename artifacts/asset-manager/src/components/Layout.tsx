@@ -21,8 +21,11 @@ import {
   LogOut,
   ChevronRight,
   Package,
+  UserCircle,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+
+// ── Nav config ───────────────────────────────────────────────────────────────
 
 const navItems = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
@@ -31,13 +34,16 @@ const navItems = [
   { href: "/assets?category=electronics", label: "Electronics", icon: Laptop },
   { href: "/assets?category=jewellery", label: "Jewellery", icon: Gem },
   { href: "/assets?category=land", label: "Land", icon: MapPin },
+  { href: "/profile", label: "Profile", icon: UserCircle },
 ];
 
-// Bottom nav items shown on mobile only
 const bottomNavItems = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
   { href: "/assets", label: "Assets", icon: Package },
+  { href: "/profile", label: "Profile", icon: UserCircle },
 ];
+
+// ── User helpers ──────────────────────────────────────────────────────────────
 
 function getDisplayName(user: { email?: string | null; user_metadata?: Record<string, unknown> } | null): string {
   if (!user) return "";
@@ -54,21 +60,27 @@ function getInitials(user: { email?: string | null; user_metadata?: Record<strin
     if (parts.length >= 2) return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
     return parts[0].slice(0, 2).toUpperCase();
   }
-  return user.email?.slice(0, 2).toUpperCase() ?? "U";
+  return (user.email ?? "U").slice(0, 2).toUpperCase();
 }
+
+// ── Active-state hook ─────────────────────────────────────────────────────────
 
 function useIsActive(href: string) {
   const [location] = useLocation();
   if (href === "/") return location === "/";
-  return (
-    location.startsWith(href.split("?")[0]) &&
-    (href.includes("?")
-      ? location.includes(href.split("?")[1])
-      : !new URLSearchParams(window.location.search).get("category") || href === "/assets")
-  );
+  if (href === "/profile") return location === "/profile";
+  if (href === "/assets") {
+    // active for /assets without a category param
+    return location.startsWith("/assets") && !window.location.search.includes("category=");
+  }
+  if (href.includes("?")) {
+    const [base, query] = href.split("?");
+    return location.startsWith(base) && window.location.search.includes(query);
+  }
+  return location.startsWith(href);
 }
 
-// ── Full sidebar (desktop ≥1024px) ──────────────────────────────────────────
+// ── Full sidebar (desktop ≥1024px) ────────────────────────────────────────────
 
 function NavItem({ item, onClick }: { item: typeof navItems[0]; onClick?: () => void }) {
   const isActive = useIsActive(item.href);
@@ -82,7 +94,6 @@ function NavItem({ item, onClick }: { item: typeof navItems[0]; onClick?: () => 
             ? "bg-sidebar-accent text-sidebar-foreground"
             : "text-sidebar-foreground/60 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground"
         )}
-        data-testid={`nav-${item.label.toLowerCase().replace(/\s+/g, "-")}`}
       >
         <Icon className="w-4 h-4 shrink-0" />
         {item.label}
@@ -99,6 +110,7 @@ function Sidebar({ onClose }: { onClose?: () => void }) {
 
   return (
     <div className="flex flex-col h-full bg-sidebar text-sidebar-foreground">
+      {/* Header */}
       <div className="flex items-center justify-between p-4 border-b border-sidebar-border">
         <div className="flex items-center gap-2.5">
           <div className="flex items-center justify-center w-8 h-8 rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
@@ -113,19 +125,18 @@ function Sidebar({ onClose }: { onClose?: () => void }) {
         )}
       </div>
 
+      {/* Nav */}
       <nav className="flex-1 p-3 space-y-0.5 overflow-y-auto">
         {navItems.map((item) => (
           <NavItem key={item.href + item.label} item={item} onClick={onClose} />
         ))}
       </nav>
 
+      {/* User section */}
       <div className="p-3 border-t border-sidebar-border">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <button
-              className="w-full flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-sidebar-accent/60 transition-colors"
-              data-testid="button-user-menu"
-            >
+            <button className="w-full flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-sidebar-accent/60 transition-colors">
               <Avatar className="w-7 h-7">
                 <AvatarFallback className="text-xs bg-sidebar-primary text-sidebar-primary-foreground">
                   {initials}
@@ -141,7 +152,7 @@ function Sidebar({ onClose }: { onClose?: () => void }) {
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-48">
             <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={signOut} data-testid="button-logout">
+            <DropdownMenuItem onClick={signOut}>
               <LogOut className="w-4 h-4 mr-2" />
               Sign Out
             </DropdownMenuItem>
@@ -152,7 +163,7 @@ function Sidebar({ onClose }: { onClose?: () => void }) {
   );
 }
 
-// ── Collapsed icon-only sidebar (tablet 768px–1024px) ───────────────────────
+// ── Collapsed icon-only sidebar (tablet 768px–1024px) ────────────────────────
 
 function CollapsedNavIcon({ item }: { item: typeof navItems[0] }) {
   const isActive = useIsActive(item.href);
@@ -192,14 +203,10 @@ function CollapsedSidebar() {
         ))}
       </nav>
 
-      {/* Sign-out avatar button */}
+      {/* Sign-out avatar */}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <button
-            className="mt-2 hover:opacity-80 transition-opacity"
-            title="Account"
-            data-testid="button-user-menu-collapsed"
-          >
+          <button className="mt-2 hover:opacity-80 transition-opacity" title="Account">
             <Avatar className="w-8 h-8">
               <AvatarFallback className="text-xs bg-sidebar-primary text-sidebar-primary-foreground">
                 {initials}
@@ -209,7 +216,7 @@ function CollapsedSidebar() {
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-48">
           <DropdownMenuSeparator />
-          <DropdownMenuItem onClick={signOut} data-testid="button-logout-collapsed">
+          <DropdownMenuItem onClick={signOut}>
             <LogOut className="w-4 h-4 mr-2" />
             Sign Out
           </DropdownMenuItem>
@@ -219,11 +226,9 @@ function CollapsedSidebar() {
   );
 }
 
-// ── Bottom navigation bar (mobile <768px) ───────────────────────────────────
+// ── Bottom navigation bar (mobile <768px) ────────────────────────────────────
 
 function BottomNav() {
-  const { user, signOut } = useAuth();
-  const initials = getInitials(user);
   const [location] = useLocation();
 
   return (
@@ -231,7 +236,11 @@ function BottomNav() {
       <div className="flex items-stretch justify-around h-16">
         {bottomNavItems.map(({ href, label, icon: Icon }) => {
           const isActive =
-            href === "/" ? location === "/" : location.startsWith(href.split("?")[0]);
+            href === "/"
+              ? location === "/"
+              : href === "/profile"
+              ? location === "/profile"
+              : location.startsWith(href.split("?")[0]);
           return (
             <Link key={href} href={href} className="flex-1">
               <div
@@ -246,33 +255,12 @@ function BottomNav() {
             </Link>
           );
         })}
-
-        {/* Profile / sign-out */}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <button className="flex-1 flex flex-col items-center justify-center gap-1 text-muted-foreground hover:text-foreground transition-colors">
-              <Avatar className="w-6 h-6">
-                <AvatarFallback className="text-[10px] bg-primary text-primary-foreground">
-                  {initials}
-                </AvatarFallback>
-              </Avatar>
-              <span className="text-[10px] font-medium">Profile</span>
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" side="top" className="w-48 mb-2">
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={signOut}>
-              <LogOut className="w-4 h-4 mr-2" />
-              Sign Out
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
       </div>
     </nav>
   );
 }
 
-// ── Root Layout ──────────────────────────────────────────────────────────────
+// ── Root Layout ───────────────────────────────────────────────────────────────
 
 export default function Layout({ children }: { children: React.ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -299,14 +287,13 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
-      {/* Main content area */}
+      {/* Main content */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         {/* Mobile header (< md) */}
         <header className="md:hidden flex items-center gap-3 px-4 py-3 border-b border-border bg-card shrink-0">
           <button
             onClick={() => setMobileOpen(true)}
             className="p-1 -ml-1"
-            data-testid="button-menu"
             aria-label="Open menu"
           >
             <Menu className="w-5 h-5 text-muted-foreground" />
@@ -319,7 +306,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        {/* Scrollable page content — add bottom padding on mobile for bottom nav */}
+        {/* Scrollable page content — pb-16 on mobile for bottom nav clearance */}
         <main className="flex-1 overflow-y-auto pb-16 md:pb-0">
           {children}
         </main>
