@@ -9,9 +9,7 @@ if (!rawUrl || !supabaseAnonKey) {
   );
 }
 
-// Extract only the origin (https://xxxx.supabase.co) — the secret may have
-// been set to a full REST/auth URL like https://xxxx.supabase.co/rest/v1
-// which would make every constructed path invalid.
+// Extract only the origin (https://xxxx.supabase.co)
 const supabaseUrl = new URL(rawUrl.trim()).origin;
 const anonKey = supabaseAnonKey.trim();
 
@@ -25,6 +23,10 @@ export interface Asset {
   name: string;
   category: AssetCategory;
   description: string | null;
+  /**
+   * AI-generated current market value. Auto-populated after creation and on
+   * each "Refresh Valuation". 0 means not yet estimated.
+   */
   estimated_value: number;
   purchase_price: number | null;
   purchase_date: string | null;
@@ -35,14 +37,50 @@ export interface Asset {
   updated_at: string;
 }
 
+/**
+ * Fields accepted when inserting a new asset.
+ * estimated_value is NOT included — it is auto-populated by the AI API.
+ */
 export interface InsertAsset {
   name: string;
   category: AssetCategory;
   description?: string;
-  estimated_value: number;
   purchase_price?: number;
   purchase_date?: string;
   location?: string;
   notes?: string;
   metadata?: Record<string, unknown>;
+}
+
+export interface AIValuationResult {
+  estimated_value: number;
+  range_low: number;
+  range_high: number;
+  reasoning: string;
+  confidence: "high" | "medium" | "low";
+  factors: string[];
+}
+
+/** Shared helper — call /api/estimate-value and return the parsed result. */
+export async function fetchAIValuation(asset: {
+  category: string;
+  name: string;
+  description?: string | null;
+  purchase_price?: number | null;
+  purchase_date?: string | null;
+  location?: string | null;
+  notes?: string | null;
+}): Promise<AIValuationResult | null> {
+  try {
+    const base = (import.meta.env.BASE_URL as string).replace(/\/$/, "");
+    const res = await fetch(`${base}/api/estimate-value`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(asset),
+    });
+    if (!res.ok) return null;
+    return await res.json() as AIValuationResult;
+  } catch {
+    return null;
+  }
 }
