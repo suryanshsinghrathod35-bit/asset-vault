@@ -1,6 +1,13 @@
 import { useState, useEffect, useRef } from "react";
 import { supabase, fetchAIValuation } from "@/lib/supabase";
 import type { Asset, InsertAsset, AssetCategory } from "@/lib/supabase";
+import {
+  validateAssetName,
+  validatePurchasePrice,
+  validatePurchaseDate,
+  validateLocation,
+} from "@/lib/validation";
+import { FieldError } from "@/components/ui/field-error";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
@@ -87,6 +94,15 @@ export default function AssetFormDialog({
     notes: "",
   });
 
+  // Validation touched state
+  const [touched, setTouched] = useState<Record<string, boolean>>({});
+  const touch = (field: string) => setTouched((t) => ({ ...t, [field]: true }));
+
+  const nameError = touched.name ? validateAssetName(form.name) : null;
+  const priceError = touched.price ? validatePurchasePrice(form.purchase_price) : null;
+  const dateError = touched.date ? validatePurchaseDate(form.purchase_date ?? "") : null;
+  const locationError = touched.location ? validateLocation(form.location ?? "") : null;
+
   useEffect(() => {
     if (asset) {
       setForm({
@@ -114,6 +130,7 @@ export default function AssetFormDialog({
       setExistingBillUrl(null);
     }
     setBillFile(null);
+    setTouched({});
   }, [asset, defaultCategory, open]);
 
   const uploadBill = async (assetId: string): Promise<string | null> => {
@@ -134,21 +151,32 @@ export default function AssetFormDialog({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) return;
+
+    // Mark all fields touched to show any remaining errors
+    setTouched({ name: true, price: true, date: true, location: true });
+
+    const errors = [
+      validateAssetName(form.name),
+      validatePurchasePrice(form.purchase_price),
+      validatePurchaseDate(form.purchase_date ?? ""),
+      validateLocation(form.location ?? ""),
+    ];
+    if (errors.some(Boolean)) return;
+
     setLoading(true);
     setLoadingPhase("saving");
 
     const existingMeta = (asset?.metadata as Record<string, unknown>) ?? {};
 
     const payload = {
-      name: form.name,
+      name: form.name.trim(),
       category: form.category,
-      description: form.description || null,
-      // estimated_value stays 0 for new assets — AI will fill it in below
+      description: form.description?.trim() || null,
       estimated_value: asset ? asset.estimated_value : 0,
       purchase_price: form.purchase_price ?? null,
       purchase_date: form.purchase_date || null,
-      location: form.location || null,
-      notes: form.notes || null,
+      location: form.location?.trim() || null,
+      notes: form.notes?.trim() || null,
       metadata: existingMeta,
       user_id: user.id,
     };
@@ -178,7 +206,7 @@ export default function AssetFormDialog({
       return;
     }
 
-    // Upload bill if provided
+    // Upload bill
     if (billFile && savedId) {
       const billUrl = await uploadBill(savedId);
       if (billUrl) {
@@ -189,12 +217,12 @@ export default function AssetFormDialog({
       }
     }
 
-    // Auto-trigger AI valuation for new assets (and re-run for edited ones)
+    // Auto AI valuation
     if (savedId) {
       setLoadingPhase("valuing");
       const valuation = await fetchAIValuation({
         category: form.category,
-        name: form.name,
+        name: form.name.trim(),
         description: form.description,
         purchase_price: form.purchase_price,
         purchase_date: form.purchase_date,
@@ -212,7 +240,7 @@ export default function AssetFormDialog({
     setLoading(false);
     toast({
       title: asset ? "Asset updated" : "Asset added",
-      description: `"${form.name}" saved with AI valuation.`,
+      description: `"${form.name.trim()}" saved with AI valuation.`,
     });
     onSaved();
     onOpenChange(false);
@@ -243,7 +271,7 @@ export default function AssetFormDialog({
           <DialogTitle>{asset ? "Edit Asset" : "Add New Asset"}</DialogTitle>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-4 pt-1">
+        <form onSubmit={handleSubmit} className="space-y-4 pt-1" noValidate>
           {/* Asset Name */}
           <div className="space-y-1.5">
             <Label htmlFor="asset-name">Asset Name *</Label>
@@ -251,10 +279,15 @@ export default function AssetFormDialog({
               id="asset-name"
               placeholder="e.g. Toyota Camry 2020"
               value={form.name}
-              onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-              required
-              className="h-11"
+              onChange={(e) => {
+                // Strip special characters on the fly
+                const v = e.target.value.replace(/[^a-zA-Z0-9\s]/g, "");
+                setForm((f) => ({ ...f, name: v }));
+                touch("name");
+              }}
+              className={`h-11 ${nameError ? "border-destructive focus-visible:ring-destructive" : ""}`}
             />
+            <FieldError error={nameError} />
           </div>
 
           {/* Category */}
@@ -282,7 +315,7 @@ export default function AssetFormDialog({
             <Label htmlFor="asset-description">Description</Label>
             <Textarea
               id="asset-description"
-              placeholder="Brief description — include make/model, material, weight, area, specs, condition, etc."
+              placeholder="Include make/model, material, weight, area, specs, condition, etc."
               value={form.description}
               onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
               rows={2}
@@ -303,24 +336,30 @@ export default function AssetFormDialog({
                 step="0.01"
                 placeholder="0.00"
                 value={form.purchase_price ?? ""}
-                onChange={(e) =>
-                  setForm((f) => ({
-                    ...f,
-                    purchase_price: e.target.value ? parseFloat(e.target.value) : undefined,
-                  }))
-                }
-                className="h-11"
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  const v = raw === "" ? undefined : Math.abs(parseFloat(raw)) || 0;
+                  setForm((f) => ({ ...f, purchase_price: v }));
+                  touch("price");
+                }}
+                className={`h-11 ${priceError ? "border-destructive focus-visible:ring-destructive" : ""}`}
               />
+              <FieldError error={priceError} />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="purchase-date">Purchase Date</Label>
               <Input
                 id="purchase-date"
                 type="date"
+                max={new Date().toISOString().split("T")[0]}
                 value={form.purchase_date ?? ""}
-                onChange={(e) => setForm((f) => ({ ...f, purchase_date: e.target.value }))}
-                className="h-11"
+                onChange={(e) => {
+                  setForm((f) => ({ ...f, purchase_date: e.target.value }));
+                  touch("date");
+                }}
+                className={`h-11 ${dateError ? "border-destructive focus-visible:ring-destructive" : ""}`}
               />
+              <FieldError error={dateError} />
             </div>
           </div>
 
@@ -331,9 +370,15 @@ export default function AssetFormDialog({
               id="location"
               placeholder="City, State"
               value={form.location ?? ""}
-              onChange={(e) => setForm((f) => ({ ...f, location: e.target.value }))}
-              className="h-11"
+              onChange={(e) => {
+                // Only allow letters, numbers, spaces, commas
+                const v = e.target.value.replace(/[^a-zA-Z0-9\s,]/g, "");
+                setForm((f) => ({ ...f, location: v }));
+                touch("location");
+              }}
+              className={`h-11 ${locationError ? "border-destructive focus-visible:ring-destructive" : ""}`}
             />
+            <FieldError error={locationError} />
           </div>
 
           {/* Notes */}
@@ -384,7 +429,7 @@ export default function AssetFormDialog({
             <p className="text-xs text-muted-foreground">Accepted: JPG, PNG, PDF (max 10 MB)</p>
           </div>
 
-          {/* AI valuation notice */}
+          {/* AI notice */}
           <div className="flex items-start gap-2 rounded-lg bg-primary/5 border border-primary/20 px-3 py-2.5">
             <Sparkles className="w-3.5 h-3.5 text-primary mt-0.5 shrink-0" />
             <p className="text-xs text-muted-foreground leading-relaxed">

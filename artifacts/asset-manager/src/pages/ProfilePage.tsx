@@ -1,6 +1,15 @@
 import { useState, useEffect } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/lib/supabase";
+import {
+  validateFullName,
+  validatePhone,
+  validatePassword,
+  validateConfirmPassword,
+  toTitleCase,
+  formatPhone,
+} from "@/lib/validation";
+import { FieldError, PasswordStrengthBar } from "@/components/ui/field-error";
 import { useToast } from "@/hooks/use-toast";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -27,7 +36,7 @@ import {
   EyeOff,
 } from "lucide-react";
 
-// ── Helpers ──────────────────────────────────────────────────────────────────
+// ── Helpers ───────────────────────────────────────────────────────────────────
 
 function getFullName(user: { user_metadata?: Record<string, unknown> } | null): string {
   if (!user) return "";
@@ -44,16 +53,9 @@ function getInitials(name: string, email: string): string {
   return email.slice(0, 2).toUpperCase();
 }
 
-// Palette — pick a consistent colour from the user's initials
 const AVATAR_COLOURS = [
-  "bg-violet-600",
-  "bg-blue-600",
-  "bg-emerald-600",
-  "bg-rose-600",
-  "bg-amber-600",
-  "bg-cyan-600",
-  "bg-pink-600",
-  "bg-indigo-600",
+  "bg-violet-600","bg-blue-600","bg-emerald-600","bg-rose-600",
+  "bg-amber-600","bg-cyan-600","bg-pink-600","bg-indigo-600",
 ];
 function avatarColour(str: string) {
   let hash = 0;
@@ -63,11 +65,16 @@ function avatarColour(str: string) {
 
 // ── PasswordInput ─────────────────────────────────────────────────────────────
 
-function PasswordInput(props: React.InputHTMLAttributes<HTMLInputElement>) {
+function PasswordInput(props: React.InputHTMLAttributes<HTMLInputElement> & { hasError?: boolean }) {
+  const { hasError, className, ...rest } = props;
   const [show, setShow] = useState(false);
   return (
     <div className="relative">
-      <Input {...props} type={show ? "text" : "password"} className={`pr-10 h-11 ${props.className ?? ""}`} />
+      <Input
+        {...rest}
+        type={show ? "text" : "password"}
+        className={`pr-10 h-11 ${hasError ? "border-destructive focus-visible:ring-destructive" : ""} ${className ?? ""}`}
+      />
       <button
         type="button"
         onClick={() => setShow((s) => !s)}
@@ -98,21 +105,32 @@ export default function ProfilePage() {
   const { user, signOut } = useAuth();
   const { toast } = useToast();
 
-  // ─ Profile info ────────────────────────────────────────────────────────────
+  // ─ Profile info ─────────────────────────────────────────────────────────────
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
   const [profileLoading, setProfileLoading] = useState(false);
   const [profileSaved, setProfileSaved] = useState(false);
   const [profileFetching, setProfileFetching] = useState(true);
+  const [profileTouched, setProfileTouched] = useState<Record<string, boolean>>({});
+  const touchProfile = (f: string) => setProfileTouched((t) => ({ ...t, [f]: true }));
 
-  // ─ Password ────────────────────────────────────────────────────────────────
+  const nameError = profileTouched.fullName ? validateFullName(fullName) : null;
+  const phoneError = profileTouched.phone ? validatePhone(phone) : null;
+
+  // ─ Password ──────────────────────────────────────────────────────────────────
   const [currentPw, setCurrentPw] = useState("");
   const [newPw, setNewPw] = useState("");
   const [confirmPw, setConfirmPw] = useState("");
   const [pwLoading, setPwLoading] = useState(false);
   const [pwSaved, setPwSaved] = useState(false);
+  const [pwTouched, setPwTouched] = useState<Record<string, boolean>>({});
+  const touchPw = (f: string) => setPwTouched((t) => ({ ...t, [f]: true }));
 
-  // ─ Delete account ──────────────────────────────────────────────────────────
+  const currentPwError = pwTouched.current && !currentPw.trim() ? "Current password is required" : null;
+  const newPwError = pwTouched.newPw ? validatePassword(newPw) : null;
+  const confirmPwError = pwTouched.confirm ? validateConfirmPassword(newPw, confirmPw) : null;
+
+  // ─ Delete account ────────────────────────────────────────────────────────────
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteLoading, setDeleteLoading] = useState(false);
 
@@ -121,7 +139,7 @@ export default function ProfilePage() {
   const initials = getInitials(displayName || email, email);
   const avatarBg = avatarColour(email);
 
-  // Load profile on mount
+  // Load profile data
   useEffect(() => {
     if (!user) return;
     setFullName(getFullName(user));
@@ -132,26 +150,30 @@ export default function ProfilePage() {
       .eq("id", user.id)
       .maybeSingle()
       .then(({ data }) => {
-        if (data?.phone_number) setPhone(data.phone_number as string);
+        if (data?.phone_number) setPhone(formatPhone(String(data.phone_number)));
         setProfileFetching(false);
       });
   }, [user]);
 
-  // ─ Save profile ────────────────────────────────────────────────────────────
+  // ─ Save profile ──────────────────────────────────────────────────────────────
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user) return;
+    setProfileTouched({ fullName: true, phone: true });
+
+    const nErr = validateFullName(fullName);
+    const pErr = validatePhone(phone);
+    if (nErr || pErr) return;
+
     setProfileLoading(true);
     setProfileSaved(false);
 
-    // Update full_name in Supabase auth user_metadata
     const { error: metaError } = await supabase.auth.updateUser({
       data: { full_name: fullName.trim() },
     });
 
-    // Upsert phone_number in profiles table
+    const rawDigits = phone.replace(/\D/g, "");
     const { error: profileError } = await supabase.from("profiles").upsert(
-      { id: user.id, phone_number: phone.trim() || null, updated_at: new Date().toISOString() },
+      { id: user!.id, phone_number: rawDigits || null, updated_at: new Date().toISOString() },
       { onConflict: "id" }
     );
 
@@ -169,23 +191,19 @@ export default function ProfilePage() {
     }
   };
 
-  // ─ Change password ─────────────────────────────────────────────────────────
+  // ─ Change password ────────────────────────────────────────────────────────────
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user) return;
-    if (newPw !== confirmPw) {
-      toast({ title: "Passwords don't match", variant: "destructive" });
-      return;
-    }
-    if (newPw.length < 6) {
-      toast({ title: "Password must be at least 6 characters", variant: "destructive" });
-      return;
-    }
+    setPwTouched({ current: true, newPw: true, confirm: true });
+
+    if (!currentPw.trim()) return;
+    const nErr = validatePassword(newPw);
+    const cErr = validateConfirmPassword(newPw, confirmPw);
+    if (nErr || cErr) return;
 
     setPwLoading(true);
     setPwSaved(false);
 
-    // Verify current password by re-authenticating
     const { error: authError } = await supabase.auth.signInWithPassword({
       email,
       password: currentPw,
@@ -197,59 +215,49 @@ export default function ProfilePage() {
       return;
     }
 
-    // Set new password
     const { error: updateError } = await supabase.auth.updateUser({ password: newPw });
     setPwLoading(false);
 
     if (updateError) {
-      toast({ title: "Failed to update password", description: updateError.message, variant: "destructive" });
+      toast({
+        title: "Failed to update password",
+        description: updateError.message,
+        variant: "destructive",
+      });
     } else {
       setPwSaved(true);
       setCurrentPw("");
       setNewPw("");
       setConfirmPw("");
+      setPwTouched({});
       setTimeout(() => setPwSaved(false), 4000);
     }
   };
 
-  // ─ Delete account ──────────────────────────────────────────────────────────
+  // ─ Delete account ─────────────────────────────────────────────────────────────
   const handleDeleteAccount = async () => {
     if (!user) return;
     setDeleteLoading(true);
-
-    // Delete all assets first (covered by cascade, but explicit for clarity)
     await supabase.from("assets").delete().eq("user_id", user.id);
-
-    // Call the RPC that deletes the auth user (security definer function)
     const { error } = await supabase.rpc("delete_own_account");
-
     if (error) {
       setDeleteLoading(false);
-      toast({
-        title: "Couldn't delete account",
-        description: error.message,
-        variant: "destructive",
-      });
+      toast({ title: "Couldn't delete account", description: error.message, variant: "destructive" });
       return;
     }
-
     await signOut();
   };
 
   return (
     <div className="p-4 md:p-6 max-w-2xl mx-auto space-y-5 md:space-y-6">
-      {/* Page title */}
       <div>
         <h1 className="text-xl md:text-2xl font-bold text-foreground">Profile</h1>
         <p className="text-sm text-muted-foreground mt-0.5">Manage your account settings</p>
       </div>
 
-      {/* ── Avatar ── */}
+      {/* Avatar */}
       <div className="flex flex-col items-center py-6">
-        <div
-          className={`w-20 h-20 rounded-full flex items-center justify-center text-white text-2xl font-bold select-none ${avatarBg}`}
-          aria-label={`Avatar for ${displayName || email}`}
-        >
+        <div className={`w-20 h-20 rounded-full flex items-center justify-center text-white text-2xl font-bold select-none ${avatarBg}`}>
           {initials}
         </div>
         <p className="mt-3 text-base font-semibold text-foreground">
@@ -265,19 +273,28 @@ export default function ProfilePage() {
           <CardDescription>Update your display name and contact details</CardDescription>
         </CardHeader>
         <CardContent>
-          <form onSubmit={handleSaveProfile} className="space-y-4">
+          <form onSubmit={handleSaveProfile} className="space-y-4" noValidate>
+            {/* Full Name */}
             <div className="space-y-1.5">
               <Label htmlFor="full-name">Full Name</Label>
               <Input
                 id="full-name"
                 placeholder="Ravi Kumar"
                 value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-                className="h-11"
+                onChange={(e) => {
+                  const v = toTitleCase(e.target.value.replace(/[^a-zA-Z\s]/g, ""));
+                  setFullName(v);
+                  touchProfile("fullName");
+                }}
                 disabled={profileFetching}
+                className={`h-11 ${nameError ? "border-destructive focus-visible:ring-destructive" : ""}`}
+                autoComplete="name"
               />
+              <FieldError error={nameError} />
+              <p className="text-xs text-muted-foreground">Letters and spaces only</p>
             </div>
 
+            {/* Email (read-only) */}
             <div className="space-y-1.5">
               <Label htmlFor="email">Email Address</Label>
               <Input
@@ -290,23 +307,38 @@ export default function ProfilePage() {
               <p className="text-xs text-muted-foreground">Email cannot be changed</p>
             </div>
 
+            {/* Phone */}
             <div className="space-y-1.5">
-              <Label htmlFor="phone">Phone Number <span className="text-muted-foreground">(optional)</span></Label>
+              <Label htmlFor="phone">
+                Phone Number <span className="text-muted-foreground">(optional)</span>
+              </Label>
               <Input
                 id="phone"
                 type="tel"
-                placeholder="+91 98765 43210"
+                placeholder="98765-43210"
                 value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                className="h-11"
+                onChange={(e) => {
+                  const formatted = formatPhone(e.target.value);
+                  setPhone(formatted);
+                  touchProfile("phone");
+                }}
                 disabled={profileFetching}
+                className={`h-11 ${phoneError ? "border-destructive focus-visible:ring-destructive" : ""}`}
+                autoComplete="tel"
+                maxLength={11}
               />
+              <FieldError error={phoneError} />
+              <p className="text-xs text-muted-foreground">10 digit Indian number, e.g. 98765-43210</p>
             </div>
 
             <SavedBanner show={profileSaved} />
 
-            <Button type="submit" disabled={profileLoading || profileFetching} className="min-h-[44px]">
-              {profileLoading ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
+            <Button
+              type="submit"
+              disabled={profileLoading || profileFetching}
+              className="min-h-[44px]"
+            >
+              {profileLoading && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
               Save Changes
             </Button>
           </form>
@@ -320,47 +352,51 @@ export default function ProfilePage() {
           <CardDescription>Change your account password</CardDescription>
         </CardHeader>
         <CardContent>
-          <form onSubmit={handleChangePassword} className="space-y-4">
+          <form onSubmit={handleChangePassword} className="space-y-4" noValidate>
             <div className="space-y-1.5">
-              <Label htmlFor="current-pw">Current Password</Label>
+              <Label htmlFor="current-pw">Current Password *</Label>
               <PasswordInput
                 id="current-pw"
                 placeholder="Enter current password"
                 value={currentPw}
-                onChange={(e) => setCurrentPw(e.target.value)}
-                required
+                onChange={(e) => { setCurrentPw(e.target.value); touchPw("current"); }}
+                hasError={!!currentPwError}
                 autoComplete="current-password"
               />
+              <FieldError error={currentPwError} />
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="new-pw">New Password</Label>
+              <Label htmlFor="new-pw">New Password *</Label>
               <PasswordInput
                 id="new-pw"
-                placeholder="Min. 6 characters"
+                placeholder="Min. 8 characters"
                 value={newPw}
-                onChange={(e) => setNewPw(e.target.value)}
-                required
+                onChange={(e) => { setNewPw(e.target.value); touchPw("newPw"); }}
+                hasError={!!newPwError}
                 autoComplete="new-password"
               />
+              {pwTouched.newPw && <PasswordStrengthBar password={newPw} />}
+              <FieldError error={newPwError} />
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="confirm-pw">Confirm New Password</Label>
+              <Label htmlFor="confirm-pw">Confirm New Password *</Label>
               <PasswordInput
                 id="confirm-pw"
                 placeholder="Re-enter new password"
                 value={confirmPw}
-                onChange={(e) => setConfirmPw(e.target.value)}
-                required
+                onChange={(e) => { setConfirmPw(e.target.value); touchPw("confirm"); }}
+                hasError={!!confirmPwError}
                 autoComplete="new-password"
               />
+              <FieldError error={confirmPwError} />
             </div>
 
             <SavedBanner show={pwSaved} />
 
             <Button type="submit" disabled={pwLoading} className="min-h-[44px]">
-              {pwLoading ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
+              {pwLoading && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
               Update Password
             </Button>
           </form>
@@ -378,39 +414,26 @@ export default function ProfilePage() {
         </CardHeader>
         <CardContent className="space-y-3">
           <Separator />
-
-          {/* Sign out */}
           <div className="flex items-center justify-between gap-4 py-2">
             <div>
               <p className="text-sm font-medium text-foreground">Sign Out</p>
               <p className="text-xs text-muted-foreground">Sign out of your account on this device</p>
             </div>
-            <Button
-              variant="outline"
-              onClick={signOut}
-              className="shrink-0 min-h-[44px]"
-              data-testid="button-signout"
-            >
+            <Button variant="outline" onClick={signOut} className="shrink-0 min-h-[44px]">
               <LogOut className="w-4 h-4 mr-2" />
               Sign Out
             </Button>
           </div>
-
           <Separator />
-
-          {/* Delete account */}
           <div className="flex items-center justify-between gap-4 py-2">
             <div>
               <p className="text-sm font-medium text-foreground">Delete Account</p>
-              <p className="text-xs text-muted-foreground">
-                Permanently removes all your assets and data
-              </p>
+              <p className="text-xs text-muted-foreground">Permanently removes all your assets and data</p>
             </div>
             <Button
               variant="destructive"
               onClick={() => setDeleteOpen(true)}
               className="shrink-0 min-h-[44px]"
-              data-testid="button-delete-account"
             >
               <Trash2 className="w-4 h-4 mr-2" />
               Delete
@@ -419,7 +442,6 @@ export default function ProfilePage() {
         </CardContent>
       </Card>
 
-      {/* ── Delete confirmation dialog ── */}
       <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -429,16 +451,13 @@ export default function ProfilePage() {
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel className="min-h-[44px]" disabled={deleteLoading}>
-              Cancel
-            </AlertDialogCancel>
+            <AlertDialogCancel className="min-h-[44px]" disabled={deleteLoading}>Cancel</AlertDialogCancel>
             <AlertDialogAction
               onClick={handleDeleteAccount}
               disabled={deleteLoading}
               className="bg-destructive hover:bg-destructive/90 text-destructive-foreground min-h-[44px]"
-              data-testid="button-confirm-delete-account"
             >
-              {deleteLoading ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
+              {deleteLoading && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
               Yes, delete my account
             </AlertDialogAction>
           </AlertDialogFooter>
