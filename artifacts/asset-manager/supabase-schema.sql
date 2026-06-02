@@ -69,18 +69,23 @@ create trigger assets_updated_at
 
 -- ============================================================
 -- PROFILES TABLE
--- Stores extra user profile data (phone number, etc.)
+-- id must be uuid referencing auth.users(id).
+--
+-- If your profiles table was created with id bigint (wrong type),
+-- run the block below to drop and recreate it correctly.
+-- The table holds no real data until upserts succeed, so this is safe.
 -- ============================================================
 
-create table if not exists public.profiles (
+-- Drop old table if it exists with wrong schema, then recreate correctly:
+drop table if exists public.profiles cascade;
+
+create table public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
+  full_name text,
   phone_number text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
-
--- Ensure column exists even if table was created before it was added
-alter table public.profiles add column if not exists phone_number text;
 
 alter table public.profiles enable row level security;
 

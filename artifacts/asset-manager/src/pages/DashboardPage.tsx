@@ -3,6 +3,7 @@ import { useLocation } from "wouter";
 import { supabase } from "@/lib/supabase";
 import type { Asset } from "@/lib/supabase";
 import { useAuth } from "@/contexts/AuthContext";
+import { generateReport } from "@/lib/generateReport";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -21,6 +22,8 @@ import {
   Package,
   ArrowUpRight,
   Sparkles,
+  Download,
+  Loader2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -57,6 +60,15 @@ function getDisplayName(
   return user.email?.split("@")[0] ?? "there";
 }
 
+function getFullName(
+  user: { email?: string | null; user_metadata?: Record<string, unknown> } | null
+): string {
+  if (!user) return "";
+  const meta = user.user_metadata as Record<string, unknown> | undefined;
+  if (meta?.full_name && String(meta.full_name).trim()) return String(meta.full_name).trim();
+  return user.email?.split("@")[0] ?? "";
+}
+
 export default function DashboardPage() {
   const { user } = useAuth();
   const [, setLocation] = useLocation();
@@ -64,6 +76,7 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [addOpen, setAddOpen] = useState(false);
   const [estimateAsset, setEstimateAsset] = useState<Asset | null>(null);
+  const [reportLoading, setReportLoading] = useState(false);
 
   const fetchAssets = async () => {
     if (!user) return;
@@ -104,6 +117,17 @@ export default function DashboardPage() {
 
   const recentAssets = assets.slice(0, 5);
 
+  const handleDownloadReport = async () => {
+    if (reportLoading || loading) return;
+    setReportLoading(true);
+    try {
+      await new Promise((r) => setTimeout(r, 50)); // let the spinner render
+      generateReport(assets, getFullName(user), user?.email ?? "");
+    } finally {
+      setReportLoading(false);
+    }
+  };
+
   return (
     <div className="p-4 md:p-6 max-w-5xl mx-auto space-y-4 md:space-y-6">
       {/* Header */}
@@ -114,11 +138,31 @@ export default function DashboardPage() {
             Welcome back, {getDisplayName(user)}
           </p>
         </div>
-        <Button onClick={() => setAddOpen(true)} className="shrink-0 min-h-[44px]">
-          <Plus className="w-4 h-4 mr-2" />
-          <span className="hidden sm:inline">Add Asset</span>
-          <span className="sm:hidden">Add</span>
-        </Button>
+        <div className="flex items-center gap-2 shrink-0">
+          <Button
+            variant="outline"
+            onClick={handleDownloadReport}
+            disabled={reportLoading || loading || assets.length === 0}
+            className="min-h-[44px]"
+          >
+            {reportLoading ? (
+              <Loader2 className="w-4 h-4 animate-spin mr-2" />
+            ) : (
+              <Download className="w-4 h-4 mr-2" />
+            )}
+            <span className="hidden sm:inline">
+              {reportLoading ? "Generating…" : "Download Report"}
+            </span>
+            <span className="sm:hidden">
+              {reportLoading ? "…" : "PDF"}
+            </span>
+          </Button>
+          <Button onClick={() => setAddOpen(true)} className="min-h-[44px]">
+            <Plus className="w-4 h-4 mr-2" />
+            <span className="hidden sm:inline">Add Asset</span>
+            <span className="sm:hidden">Add</span>
+          </Button>
+        </div>
       </div>
 
       {/* ── Summary cards ── */}
