@@ -142,14 +142,18 @@ export default function ProfilePage() {
   // Load profile data
   useEffect(() => {
     if (!user) return;
-    setFullName(getFullName(user));
+    // Seed full_name from auth metadata immediately
+    const metaName = getFullName(user);
+    if (metaName) setFullName(metaName);
     setProfileFetching(true);
     supabase
       .from("profiles")
-      .select("phone_number")
+      .select("full_name, phone_number")
       .eq("id", user.id)
       .maybeSingle()
       .then(({ data }) => {
+        // Use profiles.full_name as fallback if auth metadata has none
+        if (!metaName && data?.full_name) setFullName(String(data.full_name));
         if (data?.phone_number) setPhone(formatPhone(String(data.phone_number)));
         setProfileFetching(false);
       });
@@ -167,15 +171,31 @@ export default function ProfilePage() {
     setProfileLoading(true);
     setProfileSaved(false);
 
+    // 1. Save full_name to Supabase Auth metadata
     const { error: metaError } = await supabase.auth.updateUser({
       data: { full_name: fullName.trim() },
     });
 
-    const rawDigits = phone.replace(/\D/g, "");
-    const { error: profileError } = await supabase.from("profiles").upsert(
-      { id: user!.id, phone_number: rawDigits || null, updated_at: new Date().toISOString() },
-      { onConflict: "id" }
-    );
+    // 2. Build the profiles row — only columns that actually exist in the table.
+    //    full_name  → plain text string
+    //    phone_number → plain text (raw digits), or null if empty
+    //    updated_at is intentionally omitted — the DB trigger sets it automatically
+    const rawPhone = phone.replace(/\D/g, "") || null;
+    const profilePayload = {
+      id: user!.id,
+      full_name: fullName.trim(),   // text column
+      phone_number: rawPhone,        // text column — stored as digit string e.g. "9876543210"
+    };
+
+    console.log("[ProfilePage] upserting profile:", profilePayload);
+
+    const { error: profileError } = await supabase
+      .from("profiles")
+      .upsert(profilePayload, { onConflict: "id" });
+
+    if (profileError) {
+      console.error("[ProfilePage] profile upsert error:", profileError);
+    }
 
     setProfileLoading(false);
 
