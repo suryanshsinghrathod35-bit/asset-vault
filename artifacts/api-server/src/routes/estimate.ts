@@ -120,7 +120,7 @@ router.post("/estimate-value", async (req, res) => {
 
     const jsonMatch = raw.match(/\{[\s\S]*\}/);
     if (!jsonMatch) {
-      req.log.error({ raw }, "Claude did not return valid JSON");
+      (req as any).log?.error({ raw }, "Claude did not return valid JSON");
       res.status(500).json({ error: "AI returned an unexpected response" });
       return;
     }
@@ -128,7 +128,7 @@ router.post("/estimate-value", async (req, res) => {
     const parsed = JSON.parse(jsonMatch[0]);
     res.json(parsed);
   } catch (err) {
-    req.log.error({ err }, "Error calling Claude API");
+    (req as any).log?.error({ err }, "Error calling Claude API");
     res.status(500).json({ error: "Failed to get estimate from AI" });
   }
 });
