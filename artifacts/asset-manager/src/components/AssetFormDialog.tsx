@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Separator } from "@/components/ui/separator";
 import {
   Dialog,
   DialogContent,
@@ -28,7 +29,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Loader2, Paperclip, X, FileText, Image, Sparkles } from "lucide-react";
+import { Loader2, Paperclip, X, FileText, Image, Sparkles, MapPin, Gem } from "lucide-react";
+
+// ── Types ─────────────────────────────────────────────────────────────────────
 
 interface AssetFormDialogProps {
   open: boolean;
@@ -38,12 +41,31 @@ interface AssetFormDialogProps {
   defaultCategory?: AssetCategory;
 }
 
+interface LandFields {
+  land_size_sqft: string;
+  land_type: string;
+}
+
+interface JewelleryFields {
+  metal_type: string;
+  purity: string;
+  weight_grams: string;
+}
+
+// ── Constants ─────────────────────────────────────────────────────────────────
+
 const CATEGORIES: { value: AssetCategory; label: string }[] = [
   { value: "vehicle", label: "Vehicle" },
   { value: "electronics", label: "Electronics" },
   { value: "jewellery", label: "Jewellery" },
   { value: "land", label: "Land" },
 ];
+
+const LAND_TYPES = ["Residential", "Commercial", "Agricultural", "Industrial"];
+const METAL_TYPES = ["Gold", "Silver", "Platinum", "Diamond", "Other"];
+const GOLD_PURITIES = ["24K", "22K", "18K", "14K"];
+
+// ── Sub-components ────────────────────────────────────────────────────────────
 
 function FilePreview({ file, onRemove }: { file: File; onRemove: () => void }) {
   const isImage = file.type.startsWith("image/");
@@ -69,6 +91,8 @@ function FilePreview({ file, onRemove }: { file: File; onRemove: () => void }) {
   );
 }
 
+// ── AssetFormDialog ───────────────────────────────────────────────────────────
+
 export default function AssetFormDialog({
   open,
   onOpenChange,
@@ -84,6 +108,7 @@ export default function AssetFormDialog({
   const [existingBillUrl, setExistingBillUrl] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  // ── Core form ──────────────────────────────────────────────────────────────
   const [form, setForm] = useState<InsertAsset>({
     name: "",
     category: defaultCategory ?? "vehicle",
@@ -94,7 +119,20 @@ export default function AssetFormDialog({
     notes: "",
   });
 
-  // Validation touched state
+  // ── Land-specific fields ───────────────────────────────────────────────────
+  const [landFields, setLandFields] = useState<LandFields>({
+    land_size_sqft: "",
+    land_type: "",
+  });
+
+  // ── Jewellery-specific fields ──────────────────────────────────────────────
+  const [jewelleryFields, setJewelleryFields] = useState<JewelleryFields>({
+    metal_type: "",
+    purity: "",
+    weight_grams: "",
+  });
+
+  // ── Validation ─────────────────────────────────────────────────────────────
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const touch = (field: string) => setTouched((t) => ({ ...t, [field]: true }));
 
@@ -102,9 +140,23 @@ export default function AssetFormDialog({
   const priceError = touched.price ? validatePurchasePrice(form.purchase_price) : null;
   const dateError = touched.date ? validatePurchaseDate(form.purchase_date ?? "") : null;
   const locationError = touched.location ? validateLocation(form.location ?? "") : null;
+  const landSizeError =
+    touched.landSize && landFields.land_size_sqft
+      ? isNaN(Number(landFields.land_size_sqft)) || Number(landFields.land_size_sqft) <= 0
+        ? "Please enter a valid size greater than 0"
+        : null
+      : null;
+  const weightError =
+    touched.weight && jewelleryFields.weight_grams
+      ? isNaN(Number(jewelleryFields.weight_grams)) || Number(jewelleryFields.weight_grams) <= 0
+        ? "Please enter a valid weight greater than 0"
+        : null
+      : null;
 
+  // ── Load existing asset data ───────────────────────────────────────────────
   useEffect(() => {
     if (asset) {
+      const meta = (asset.metadata ?? {}) as Record<string, unknown>;
       setForm({
         name: asset.name,
         category: asset.category,
@@ -114,9 +166,26 @@ export default function AssetFormDialog({
         location: asset.location ?? "",
         notes: asset.notes ?? "",
       });
-      setExistingBillUrl(
-        (asset.metadata as Record<string, unknown>)?.bill_url as string | null ?? null
-      );
+      setExistingBillUrl((meta.bill_url as string | null) ?? null);
+
+      if (asset.category === "land") {
+        setLandFields({
+          land_size_sqft: meta.land_size_sqft != null ? String(meta.land_size_sqft) : "",
+          land_type: (meta.land_type as string) ?? "",
+        });
+      } else {
+        setLandFields({ land_size_sqft: "", land_type: "" });
+      }
+
+      if (asset.category === "jewellery") {
+        setJewelleryFields({
+          metal_type: (meta.metal_type as string) ?? "",
+          purity: (meta.purity as string) ?? "",
+          weight_grams: meta.weight_grams != null ? String(meta.weight_grams) : "",
+        });
+      } else {
+        setJewelleryFields({ metal_type: "", purity: "", weight_grams: "" });
+      }
     } else {
       setForm({
         name: "",
@@ -128,11 +197,21 @@ export default function AssetFormDialog({
         notes: "",
       });
       setExistingBillUrl(null);
+      setLandFields({ land_size_sqft: "", land_type: "" });
+      setJewelleryFields({ metal_type: "", purity: "", weight_grams: "" });
     }
     setBillFile(null);
     setTouched({});
   }, [asset, defaultCategory, open]);
 
+  // Reset purity when metal type changes away from Gold
+  useEffect(() => {
+    if (jewelleryFields.metal_type !== "Gold") {
+      setJewelleryFields((j) => ({ ...j, purity: "" }));
+    }
+  }, [jewelleryFields.metal_type]);
+
+  // ── Bill upload ────────────────────────────────────────────────────────────
   const uploadBill = async (assetId: string): Promise<string | null> => {
     if (!billFile || !user) return null;
     const ext = billFile.name.split(".").pop() ?? "bin";
@@ -148,12 +227,12 @@ export default function AssetFormDialog({
     return data.publicUrl;
   };
 
+  // ── Submit ─────────────────────────────────────────────────────────────────
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) return;
 
-    // Mark all fields touched to show any remaining errors
-    setTouched({ name: true, price: true, date: true, location: true });
+    setTouched({ name: true, price: true, date: true, location: true, landSize: true, weight: true });
 
     const errors = [
       validateAssetName(form.name),
@@ -162,11 +241,34 @@ export default function AssetFormDialog({
       validateLocation(form.location ?? ""),
     ];
     if (errors.some(Boolean)) return;
+    if (landSizeError || weightError) return;
 
     setLoading(true);
     setLoadingPhase("saving");
 
     const existingMeta = (asset?.metadata as Record<string, unknown>) ?? {};
+
+    // Merge category-specific fields into metadata
+    const categoryMeta: Record<string, unknown> =
+      form.category === "land"
+        ? {
+            land_size_sqft: landFields.land_size_sqft
+              ? Number(landFields.land_size_sqft)
+              : null,
+            land_type: landFields.land_type || null,
+          }
+        : form.category === "jewellery"
+        ? {
+            metal_type: jewelleryFields.metal_type || null,
+            purity:
+              jewelleryFields.metal_type === "Gold" ? jewelleryFields.purity || null : null,
+            weight_grams: jewelleryFields.weight_grams
+              ? Number(jewelleryFields.weight_grams)
+              : null,
+          }
+        : {};
+
+    const mergedMeta = { ...existingMeta, ...categoryMeta };
 
     const payload = {
       name: form.name.trim(),
@@ -177,7 +279,7 @@ export default function AssetFormDialog({
       purchase_date: form.purchase_date || null,
       location: form.location?.trim() || null,
       notes: form.notes?.trim() || null,
-      metadata: existingMeta,
+      metadata: mergedMeta,
       user_id: user.id,
     };
 
@@ -212,14 +314,35 @@ export default function AssetFormDialog({
       if (billUrl) {
         await supabase
           .from("assets")
-          .update({ metadata: { ...existingMeta, bill_url: billUrl } })
+          .update({ metadata: { ...mergedMeta, bill_url: billUrl } })
           .eq("id", savedId);
       }
     }
 
-    // Auto AI valuation
+    // Auto AI valuation — include extra category fields
     if (savedId) {
       setLoadingPhase("valuing");
+      const extra =
+        form.category === "land"
+          ? {
+              land_size_sqft: landFields.land_size_sqft
+                ? Number(landFields.land_size_sqft)
+                : null,
+              land_type: landFields.land_type || null,
+            }
+          : form.category === "jewellery"
+          ? {
+              metal_type: jewelleryFields.metal_type || null,
+              purity:
+                jewelleryFields.metal_type === "Gold"
+                  ? jewelleryFields.purity || null
+                  : null,
+              weight_grams: jewelleryFields.weight_grams
+                ? Number(jewelleryFields.weight_grams)
+                : null,
+            }
+          : {};
+
       const valuation = await fetchAIValuation({
         category: form.category,
         name: form.name.trim(),
@@ -228,6 +351,7 @@ export default function AssetFormDialog({
         purchase_date: form.purchase_date,
         location: form.location,
         notes: form.notes,
+        extra,
       });
       if (valuation) {
         await supabase
@@ -254,6 +378,7 @@ export default function AssetFormDialog({
     ? "Save Changes"
     : "Add Asset";
 
+  // ── Render ─────────────────────────────────────────────────────────────────
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
@@ -272,7 +397,7 @@ export default function AssetFormDialog({
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4 pt-1" noValidate>
-          {/* Asset Name */}
+          {/* ── Asset Name ── */}
           <div className="space-y-1.5">
             <Label htmlFor="asset-name">Asset Name *</Label>
             <Input
@@ -280,7 +405,6 @@ export default function AssetFormDialog({
               placeholder="e.g. Toyota Camry 2020"
               value={form.name}
               onChange={(e) => {
-                // Strip special characters on the fly
                 const v = e.target.value.replace(/[^a-zA-Z0-9\s]/g, "");
                 setForm((f) => ({ ...f, name: v }));
                 touch("name");
@@ -290,12 +414,17 @@ export default function AssetFormDialog({
             <FieldError error={nameError} />
           </div>
 
-          {/* Category */}
+          {/* ── Category ── */}
           <div className="space-y-1.5">
             <Label htmlFor="asset-category">Category *</Label>
             <Select
               value={form.category}
-              onValueChange={(v) => setForm((f) => ({ ...f, category: v as AssetCategory }))}
+              onValueChange={(v) => {
+                setForm((f) => ({ ...f, category: v as AssetCategory }));
+                // Reset category-specific fields on category change
+                setLandFields({ land_size_sqft: "", land_type: "" });
+                setJewelleryFields({ metal_type: "", purity: "", weight_grams: "" });
+              }}
             >
               <SelectTrigger id="asset-category" className="h-11">
                 <SelectValue placeholder="Select category" />
@@ -310,12 +439,153 @@ export default function AssetFormDialog({
             </Select>
           </div>
 
-          {/* Description */}
+          {/* ── LAND extra fields ── */}
+          {form.category === "land" && (
+            <div className="rounded-lg border border-green-200 bg-green-50/50 dark:bg-green-950/20 dark:border-green-800 p-3 space-y-3">
+              <div className="flex items-center gap-2">
+                <MapPin className="w-3.5 h-3.5 text-green-600 shrink-0" />
+                <span className="text-xs font-semibold text-green-700 dark:text-green-400">
+                  Land Details
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                {/* Land Size */}
+                <div className="space-y-1.5">
+                  <Label htmlFor="land-size">Size (sq. ft.)</Label>
+                  <Input
+                    id="land-size"
+                    type="number"
+                    min="1"
+                    step="1"
+                    placeholder="e.g. 2400"
+                    value={landFields.land_size_sqft}
+                    onChange={(e) => {
+                      setLandFields((l) => ({ ...l, land_size_sqft: e.target.value }));
+                      touch("landSize");
+                    }}
+                    className={`h-11 ${landSizeError ? "border-destructive focus-visible:ring-destructive" : ""}`}
+                  />
+                  <FieldError error={landSizeError} />
+                </div>
+
+                {/* Land Type */}
+                <div className="space-y-1.5">
+                  <Label htmlFor="land-type">Land Type</Label>
+                  <Select
+                    value={landFields.land_type}
+                    onValueChange={(v) =>
+                      setLandFields((l) => ({ ...l, land_type: v }))
+                    }
+                  >
+                    <SelectTrigger id="land-type" className="h-11">
+                      <SelectValue placeholder="Select type" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {LAND_TYPES.map((t) => (
+                        <SelectItem key={t} value={t}>
+                          {t}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Size and type are used by AI for accurate per sq. ft. pricing
+              </p>
+            </div>
+          )}
+
+          {/* ── JEWELLERY extra fields ── */}
+          {form.category === "jewellery" && (
+            <div className="rounded-lg border border-yellow-200 bg-yellow-50/50 dark:bg-yellow-950/20 dark:border-yellow-800 p-3 space-y-3">
+              <div className="flex items-center gap-2">
+                <Gem className="w-3.5 h-3.5 text-yellow-600 shrink-0" />
+                <span className="text-xs font-semibold text-yellow-700 dark:text-yellow-400">
+                  Jewellery Details
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                {/* Metal Type */}
+                <div className="space-y-1.5">
+                  <Label htmlFor="metal-type">Metal Type</Label>
+                  <Select
+                    value={jewelleryFields.metal_type}
+                    onValueChange={(v) =>
+                      setJewelleryFields((j) => ({ ...j, metal_type: v }))
+                    }
+                  >
+                    <SelectTrigger id="metal-type" className="h-11">
+                      <SelectValue placeholder="Select metal" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {METAL_TYPES.map((m) => (
+                        <SelectItem key={m} value={m}>
+                          {m}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                {/* Weight */}
+                <div className="space-y-1.5">
+                  <Label htmlFor="weight-grams">Weight (grams)</Label>
+                  <Input
+                    id="weight-grams"
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    placeholder="e.g. 10.5"
+                    value={jewelleryFields.weight_grams}
+                    onChange={(e) => {
+                      setJewelleryFields((j) => ({ ...j, weight_grams: e.target.value }));
+                      touch("weight");
+                    }}
+                    className={`h-11 ${weightError ? "border-destructive focus-visible:ring-destructive" : ""}`}
+                  />
+                  <FieldError error={weightError} />
+                </div>
+              </div>
+
+              {/* Purity — only for Gold */}
+              {jewelleryFields.metal_type === "Gold" && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="purity">Gold Purity</Label>
+                  <Select
+                    value={jewelleryFields.purity}
+                    onValueChange={(v) =>
+                      setJewelleryFields((j) => ({ ...j, purity: v }))
+                    }
+                  >
+                    <SelectTrigger id="purity" className="h-11">
+                      <SelectValue placeholder="Select purity" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {GOLD_PURITIES.map((p) => (
+                        <SelectItem key={p} value={p}>
+                          {p}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+
+              <p className="text-xs text-muted-foreground">
+                Metal type, purity and weight let AI calculate value from live market rates
+              </p>
+            </div>
+          )}
+
+          {/* ── Description ── */}
           <div className="space-y-1.5">
             <Label htmlFor="asset-description">Description</Label>
             <Textarea
               id="asset-description"
-              placeholder="Include make/model, material, weight, area, specs, condition, etc."
+              placeholder="Include make/model, material, specs, condition, etc."
               value={form.description}
               onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
               rows={2}
@@ -325,7 +595,7 @@ export default function AssetFormDialog({
             </p>
           </div>
 
-          {/* Purchase Price + Date */}
+          {/* ── Purchase Price + Date ── */}
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label htmlFor="purchase-price">Purchase Price (₹)</Label>
@@ -363,7 +633,7 @@ export default function AssetFormDialog({
             </div>
           </div>
 
-          {/* Location */}
+          {/* ── Location ── */}
           <div className="space-y-1.5">
             <Label htmlFor="location">Location</Label>
             <Input
@@ -371,7 +641,6 @@ export default function AssetFormDialog({
               placeholder="City, State"
               value={form.location ?? ""}
               onChange={(e) => {
-                // Only allow letters, numbers, spaces, commas
                 const v = e.target.value.replace(/[^a-zA-Z0-9\s,]/g, "");
                 setForm((f) => ({ ...f, location: v }));
                 touch("location");
@@ -381,7 +650,7 @@ export default function AssetFormDialog({
             <FieldError error={locationError} />
           </div>
 
-          {/* Notes */}
+          {/* ── Notes ── */}
           <div className="space-y-1.5">
             <Label htmlFor="notes">Notes</Label>
             <Textarea
@@ -393,7 +662,7 @@ export default function AssetFormDialog({
             />
           </div>
 
-          {/* Bill upload */}
+          {/* ── Bill upload ── */}
           <div className="space-y-1.5">
             <Label>Bill / Receipt</Label>
             {existingBillUrl && !billFile && (
@@ -429,7 +698,7 @@ export default function AssetFormDialog({
             <p className="text-xs text-muted-foreground">Accepted: JPG, PNG, PDF (max 10 MB)</p>
           </div>
 
-          {/* AI notice */}
+          {/* ── AI notice ── */}
           <div className="flex items-start gap-2 rounded-lg bg-primary/5 border border-primary/20 px-3 py-2.5">
             <Sparkles className="w-3.5 h-3.5 text-primary mt-0.5 shrink-0" />
             <p className="text-xs text-muted-foreground leading-relaxed">

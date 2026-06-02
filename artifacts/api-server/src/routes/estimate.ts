@@ -9,7 +9,22 @@ const client = new Anthropic({
 });
 
 function buildPrompt(body: Record<string, unknown>): string {
-  const { category, name, description, purchase_date, purchase_price, location, notes } = body;
+  const {
+    category,
+    name,
+    description,
+    purchase_date,
+    purchase_price,
+    location,
+    notes,
+    // Land-specific
+    land_size_sqft,
+    land_type,
+    // Jewellery-specific
+    metal_type,
+    purity,
+    weight_grams,
+  } = body;
 
   const purchasedOn = purchase_date ? `purchased on ${purchase_date}` : "purchase date unknown";
   const pricePart = purchase_price ? `, originally paid ₹${purchase_price}` : "";
@@ -17,37 +32,58 @@ function buildPrompt(body: Record<string, unknown>): string {
   const descPart = description ? `\nDescription: ${description}` : "";
   const notesPart = notes ? `\nNotes: ${notes}` : "";
 
+  // Build category-specific extra info line
+  let extraPart = "";
+  const cat = String(category);
+
+  if (cat === "land") {
+    const sizePart = land_size_sqft ? `\nLand Size: ${land_size_sqft} sq. ft.` : "";
+    const typePart = land_type ? `\nLand Type: ${land_type}` : "";
+    extraPart = sizePart + typePart;
+  } else if (cat === "jewellery") {
+    const metalPart = metal_type ? `\nMetal Type: ${metal_type}` : "";
+    const purityPart = purity ? `\nPurity: ${purity}` : "";
+    const weightPart = weight_grams ? `\nWeight: ${weight_grams} grams` : "";
+    extraPart = metalPart + purityPart + weightPart;
+  }
+
   const categoryGuidance: Record<string, string> = {
     vehicle: `For vehicles: estimate current resale value in the Indian used car market considering:
 - Typical depreciation rates (15-20% first year, 10-15% subsequent years)
 - Brand reliability and popularity in India
-- Fuel type (petrol, diesel, CNG, electric)
+- Fuel type (petrol, diesel, CNG, electric) if mentioned
 - Current demand for the make/model
 - Service costs and availability`,
+
     electronics: `For electronics: estimate current resale value in India considering:
-- Rapid depreciation of electronics (30-40% first year, 20-30% subsequent)
+- Rapid depreciation (30-40% first year, 20-30% subsequent)
 - Current market price of same/similar products
 - Brand value and after-sales support in India
 - Whether replacement parts/repairs are available`,
+
     jewellery: `For jewellery: estimate current value in India considering:
-- Current gold rate (~₹70,000-75,000 per 10g for 22K) or silver rate (~₹85-90 per gram)
-- If weight is mentioned, calculate accordingly
-- Making charges (typically 10-25% of metal value)
-- Gemstone value if mentioned
-- Brand premium (Tanishq, Malabar etc.)`,
+- Current gold rate (~₹75,000-80,000 per 10g for 22K, ~₹82,000-88,000 for 24K) or silver rate (~₹90-100 per gram)
+- If weight in grams is provided, calculate metal value = (weight × rate_per_gram × purity_factor)
+  - 24K purity factor: 1.0, 22K: 0.916, 18K: 0.75, 14K: 0.583
+- Making charges typically 10-25% of metal value
+- Platinum: ~₹3,500-4,500 per gram; Diamond: highly variable by carat/quality
+- Brand premium (Tanishq, Malabar, Kalyan etc.) if mentioned
+- IMPORTANT: If weight is provided, base your calculation on actual weight × current metal price`,
+
     land: `For land/real estate: estimate current market value in India considering:
-- Location-specific pricing (tier 1 city vs tier 2 vs rural)
-- Current real estate trends in that region
-- Land type (residential plot, agricultural, commercial)
-- If area is mentioned, use per sq ft / per acre pricing for the region`,
+- Location-specific pricing (metro > tier-2 city > tier-3 > rural)
+- If land size in sq. ft. is provided, use local per sq. ft. pricing for that area
+- Land type premium: Commercial > Residential > Industrial > Agricultural
+- Current real estate market trends in that region
+- Infrastructure developments, connectivity, and growth potential
+- IMPORTANT: If size is provided, calculate: estimated value = size (sq. ft.) × local rate per sq. ft.`,
   };
 
-  const cat = String(category);
   const guidance = categoryGuidance[cat] ?? "Estimate the current market value based on all available information.";
 
   return `You are an Indian asset valuation expert. Estimate the current market value of the following asset in Indian Rupees (INR).
 
-Asset: ${name} (${cat}), ${purchasedOn}${pricePart}${locPart}${descPart}${notesPart}
+Asset: ${name} (${cat}), ${purchasedOn}${pricePart}${locPart}${descPart}${extraPart}${notesPart}
 
 ${guidance}
 

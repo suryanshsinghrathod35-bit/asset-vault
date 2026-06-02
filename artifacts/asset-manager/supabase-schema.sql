@@ -3,6 +3,16 @@
 -- Run this entire script in: Dashboard → SQL Editor → New Query
 -- ============================================================
 
+-- ============================================================
+-- ⚡ QUICK FIX — phone_number column missing?
+-- If your profiles table already exists, run JUST this one line:
+--
+--   ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS phone_number text;
+--
+-- That's all you need. No need to re-run the full script.
+-- ============================================================
+
+
 -- 1. Create the assets table
 create table if not exists public.assets (
   id uuid primary key default gen_random_uuid(),
@@ -15,7 +25,9 @@ create table if not exists public.assets (
   purchase_date date,
   location text,
   notes text,
-  -- metadata stores extra fields e.g. { "bill_url": "https://..." }
+  -- metadata stores category-specific and extra fields:
+  -- bill_url, land_size_sqft, land_type,
+  -- metal_type, purity, weight_grams, etc.
   metadata jsonb not null default '{}',
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
@@ -67,6 +79,9 @@ create table if not exists public.profiles (
   updated_at timestamptz not null default now()
 );
 
+-- Ensure column exists even if table was created before it was added
+alter table public.profiles add column if not exists phone_number text;
+
 alter table public.profiles enable row level security;
 
 create policy "Users can view own profile"
@@ -85,14 +100,9 @@ create policy "Users can delete own profile"
   on public.profiles for delete
   using (auth.uid() = id);
 
--- If the profiles table already exists without phone_number, run this instead:
--- alter table public.profiles add column if not exists phone_number text;
-
 
 -- ============================================================
 -- DELETE OWN ACCOUNT FUNCTION
--- Lets a logged-in user permanently delete their own auth
--- record (and all cascaded data) via supabase.rpc('delete_own_account')
 -- ============================================================
 
 create or replace function public.delete_own_account()
@@ -106,7 +116,6 @@ begin
 end;
 $$;
 
--- Grant execute to authenticated users
 grant execute on function public.delete_own_account() to authenticated;
 
 
